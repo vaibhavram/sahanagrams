@@ -91,6 +91,19 @@ test('create, join, play, and a race for the same tiles', async () => {
   assert.ok(wins.length >= 1);
   assert.equal(s.game.log.length, wins.length);
 
+  // pause: the middle goes face down and nothing moves until someone resumes
+  const poolBefore = s.game.pool.map((t) => t.ch).join('');
+  assert.equal((await post('pause', { code: a.code, token: b.token })).status, 200);
+  s = await state(a.code, a.token);
+  assert.equal(s.game.paused.name, 'Sahana');
+  assert.ok(s.game.pool.every((t) => t.ch === ''));
+  assert.equal((await post('flip', { code: a.code, token: toks[s.game.flipper] })).status, 400);
+  assert.equal((await post('claim', { code: a.code, token: a.token, word })).status, 400);
+  assert.equal((await post('resume', { code: a.code, token: a.token })).status, 200);
+  s = await state(a.code, a.token);
+  assert.equal(s.game.paused, null);
+  assert.equal(s.game.pool.map((t) => t.ch).join(''), poolBefore);
+
   // the server rejects a steal of a word that isn't on the table (steal rules themselves are in rules.test.js)
   const bad = await post('claim', { code: a.code, token: b.token, word: word + 'S', selected: ['nope'] });
   assert.equal(bad.status, 400);

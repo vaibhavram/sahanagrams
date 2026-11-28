@@ -13,7 +13,7 @@ A Bananagrams variant invented by Vaibhav and friends, named after their friend 
 - A claimed word moves to the claimer's area. The claimer flips next. Otherwise the flip turn rotates.
 - Stealing: a word can be built from the pool plus one or more WHOLE words already on the table, anyone's including your own. Partial words can't be used.
   - A steal must add at least one pool tile.
-  - The player taps the word(s) they're stealing before typing. An "automatic" mode is kept as a setting so both can be tested.
+  - No tapping needed: the player just types the word and the server finds the steal, preferring pool tiles alone, then the steal that uses the most table letters. Tapping words first is optional and forces that steal. Vaibhav dropped the tap-required mode and its setting.
   - A steal can't just inflect the stolen word: no plurals or tenses (COVER → COVERED, SHIRK → SHIRKING, -ER/-EST comparatives).
   - A steal can't just make a related form: WORK → WORKER, KIND → KINDLY.
   - Adding letters that make a genuinely different word is fine: COVE → COVER.
@@ -21,7 +21,9 @@ A Bananagrams variant invented by Vaibhav and friends, named after their friend 
 
 ## Host settings (more coming after playtesting)
 
-Words allowed (everyday or full list) · shortest word (3/4/5) · block plurals and tenses (on/off) · block related forms (on/off) · steal mode (tap or automatic) · bag (full 144 or half 79) · auto-flip if the flipper stalls (off/10/20/30 s).
+Words allowed (everyday or full list) · shortest word (3/4/5) · block plurals and tenses (on/off) · block related forms (on/off) · bag (full 144 or half 79) · auto-flip if the flipper stalls (off/10/20/30 s) · bot speed (relaxed/normal/quick).
+
+Pause: anyone in the game can pause or resume. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words.
 
 ## Screens and flow
 

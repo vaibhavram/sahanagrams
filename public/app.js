@@ -8,7 +8,7 @@ const ls = {
 const tokKey = (code) => 'sg:tok:' + code;
 const FULL = { A:13,B:3,C:3,D:6,E:18,F:3,G:4,H:3,I:12,J:2,K:2,L:5,M:3,N:8,O:11,P:3,Q:2,R:9,S:6,T:9,U:6,V:3,W:3,X:2,Y:3,Z:2 };
 const bagSize = (bag) => Object.values(FULL).reduce((a, n) => a + (bag === 'half' ? Math.max(1, Math.round(n / 2)) : n), 0);
-const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, stealMode: 'click', bag: 'full', autoFlip: 0, botSpeed: 'normal' };
+const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, bag: 'full', autoFlip: 0, botSpeed: 'normal' };
 const ROT = [-4, 3, -2, 4, -3, 2, -4, 3, -2, 4, -3];
 const score = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
 const codeFromPath = () => { const m = location.pathname.match(/^\/([A-Za-z]{4})\/?$/); return m ? m[1].toUpperCase() : ''; };
@@ -129,6 +129,7 @@ function App() {
       </h1>
       ${inGame && html`<div class="head-right">
         <span class="pill-code">Game ${room.code}</span>
+        ${!room.game.over && html`<button type="button" class="btn sm" onClick=${() => act(room.game.paused ? 'resume' : 'pause').catch(() => {})}>${room.game.paused ? 'Resume' : 'Pause'}</button>`}
         ${isHost ? html`<button type="button" class="btn sm" onClick=${backToLobby}>Back to lobby</button>`
                  : html`<button type="button" class="btn sm" onClick=${leaveGame}>Leave</button>`}
       </div>`}
@@ -186,10 +187,6 @@ function Settings({ s, set, label, onBack, onSave }) {
         <span><b>No plurals or tenses</b> <span class="ex">COVER → COVERED, SHIRK → SHIRKING</span></span></label>
       <label class="check"><input type="checkbox" checked=${s.blockRelated} onChange=${() => up({ blockRelated: !s.blockRelated })} />
         <span><b>No related forms</b> <span class="ex">WORK → WORKER, KIND → KINDLY</span></span></label>
-      <div class="opts" style="margin-top:4px">
-        ${o('stealmode', 'stealMode', 'click', 'Tap the word you’re stealing')}
-        ${o('stealmode', 'stealMode', 'auto', 'Work it out automatically')}
-      </div>
     </fieldset>
     <fieldset><legend>Bag</legend>
       <div class="opts">
@@ -224,7 +221,6 @@ function settingLines(s, hasBots) {
     s.blockInfl && s.blockRelated ? 'Steals can’t just add a plural, tense or related form'
       : s.blockInfl ? 'Steals can’t just add a plural or tense'
       : s.blockRelated ? 'Steals can’t make a related form like WORK → WORKER' : 'Any steal that makes a real word counts',
-    s.stealMode === 'click' ? 'Tap the word you’re stealing' : 'Steals are worked out automatically',
     (s.bag === 'half' ? 'Half bag, ' : 'Full bag, ') + bagSize(s.bag) + ' tiles',
     s.autoFlip ? 'Auto-flip after ' + s.autoFlip + ' seconds' : 'No auto-flip',
   ];
@@ -310,7 +306,6 @@ function winnerText(room) {
 function Game({ room, act }) {
   const g = room.game;
   const s = room.settings;
-  const click = s.stealMode === 'click';
   const [input, setInput] = useState('');
   const [selected, setSelected] = useState([]);
   const [msg, setMsg] = useState(null);
@@ -333,13 +328,14 @@ function Game({ room, act }) {
   }, []);
 
   const bagEmpty = !g.bag.length;
+  const paused = !!g.paused && !g.over;
   const myTurn = g.flipper === room.me;
   const flipper = room.players.find((p) => p.id === g.flipper);
-  const canFlip = myTurn && !bagEmpty && !g.over;
+  const canFlip = myTurn && !bagEmpty && !g.over && !paused;
 
   const submit = async (e) => {
     e.preventDefault();
-    if (busy || g.over) return;
+    if (busy || g.over || paused) return;
     const word = input.toUpperCase().replace(/[^A-Z]/g, '');
     setBusy(true);
     try {
@@ -349,7 +345,7 @@ function Game({ room, act }) {
         setMsg(null); setInput('');
         await act('flip');
       } else {
-        const r = await act('claim', { word, selected: click ? selected : [] });
+        const r = await act('claim', { word, selected });
         setInput(''); setSelected([]);
         setMsg({ ok: true, text: r.word + '! +' + r.pts + '.' + (g.bag.length ? ' You flip next.' : '') });
       }
@@ -367,19 +363,24 @@ function Game({ room, act }) {
   for (const p of ordered) for (const w of p.words) if (selected.includes(w.id)) selNames.push(p.id === room.me ? 'your ' + w.text : p.name + '’s ' + w.text);
 
   const turnText = g.over ? 'Game finished'
+    : paused ? 'Paused'
     : bagEmpty ? 'The bag is empty. Keep calling words!'
     : myTurn ? 'Your turn: press Enter to flip'
     : (flipper ? flipper.name : 'Someone') + ' is about to flip…';
 
   return html`<div class="game">
     ${g.over && html`<div class="over" role="status"><b>Game over</b><span>${winnerText(room)}</span></div>`}
+    ${paused && html`<div class="over" role="status"><b>Paused</b>
+      <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}</span>
+      <button type="button" class="btn primary sm resume" onClick=${() => act('resume').catch((e) => setMsg({ ok: false, text: e.message }))}>Resume</button>
+    </div>`}
     <main>
       <section class="tiles" aria-label="Tiles">
         <div class="bag" aria-hidden="true">
           ${g.bag.map(([x, y, r]) => html`<div style=${`left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${r}deg)`}></div>`)}
         </div>
-        <div class="pool">
-          ${g.pool.map((t) => html`<div key=${t.id} class=${t.id === g.lastFlip ? 'new' : ''} style=${`transform:rotate(${t.rot || 0}deg)`}>${t.ch}</div>`)}
+        <div class=${'pool' + (paused ? ' down' : '')}>
+          ${g.pool.map((t) => html`<div key=${t.id} class=${t.id === g.lastFlip && !paused ? 'new' : ''} style=${`transform:rotate(${t.rot || 0}deg)`}>${t.ch}</div>`)}
         </div>
         <p class=${'turn' + (canFlip ? ' mine' : '')}>${turnText}</p>
         ${bagEmpty && !g.over && html`<button type="button" class="btn ghost" onClick=${() => act('end').catch((e) => setMsg({ ok: false, text: e.message }))}>Nobody can make a word? End it</button>`}
@@ -387,12 +388,12 @@ function Game({ room, act }) {
 
       <section class="claim" aria-labelledby="claim-h">
         <h2 id="claim-h" class="sr">Call a word</h2>
-        ${click && selNames.length > 0 && html`<p class="stealing"><b>Stealing:</b> ${selNames.join(' + ')}</p>`}
+        ${selNames.length > 0 && html`<p class="stealing"><b>Stealing:</b> ${selNames.join(' + ')}</p>`}
         <form class="bar" onSubmit=${submit}>
           <label for="word-input" class="sr">Word</label>
           <input id="word-input" ref=${inputRef} value=${input} onInput=${(e) => setInput(e.target.value)} autocomplete="off" autocorrect="off"
-            autocapitalize="characters" spellcheck="false" autofocus placeholder=${canFlip ? 'Type a word, or Enter to flip' : 'Type a word…'} />
-          <button type="submit">Claim</button>
+            autocapitalize="characters" spellcheck="false" autofocus disabled=${paused} placeholder=${paused ? 'Paused' : canFlip ? 'Type a word, or Enter to flip' : 'Type a word…'} />
+          <button type="submit" disabled=${paused}>Claim</button>
         </form>
         ${msg && html`<p class=${'msg' + (msg.ok ? ' ok' : '')} role="status">${msg.text}</p>`}
       </section>
@@ -415,7 +416,7 @@ function Game({ room, act }) {
             <div class="words">
               ${p.words.map((w) => {
                 const on = selected.includes(w.id);
-                return html`<button type="button" key=${w.id} class=${'word' + (on ? ' on' : '')} disabled=${!click || g.over} aria-pressed=${on ? 'true' : 'false'}
+                return html`<button type="button" key=${w.id} class=${'word' + (on ? ' on' : '')} disabled=${g.over || paused} aria-pressed=${on ? 'true' : 'false'}
                   aria-label=${(on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)} onClick=${() => toggle(w.id)}>
                   <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
                   <span class="pts">+${w.text.length - 2}</span>

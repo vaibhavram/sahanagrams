@@ -56,18 +56,15 @@ test('steals take whole words and must add a pool tile', () => {
   assert.throws(() => claim(S(), st3, 'CASTS', [st3.wid('CARTS')]), /every letter of CARTS/);
 });
 
-test('tap mode: stealing needs the word tapped', () => {
-  const st = setup('R', { a: ['COVE'] });
-  assert.throws(() => claim(S(), st, 'COVER'), /Tap the word first/);
-});
-
-test('no plurals, tenses or related forms when those settings are on', () => {
+test('no plurals, tenses or related forms when those settings are on (tapped or not)', () => {
   const cases = [['COVER', 'ED', 'COVERED'], ['SHIRK', 'ING', 'SHIRKING'], ['WORK', 'ER', 'WORKER'], ['KIND', 'LY', 'KINDLY'], ['CAT', 'S', 'CATS']];
   for (const [from, add, to] of cases) {
     const st = setup(add, { a: [from] });
-    assert.throws(() => claim(S(), st, to, [st.wid(from)]), /another form/, `${from} → ${to}`);
+    assert.throws(() => claim(S(), st, to, [st.wid(from)]), /another form of/, `${from} → ${to} tapped`);
+    assert.throws(() => claim(S(), st, to), /another form of/, `${from} → ${to} untapped`);
     const off = setup(add, { a: [from] });
     assert.ok(claim(S({ blockInfl: false, blockRelated: false }), off, to, [off.wid(from)]), `${from} → ${to} allowed when rules are off`);
+    assert.ok(claim(S({ blockInfl: false, blockRelated: false }), off, to), `${from} → ${to} allowed untapped when rules are off`);
   }
 });
 
@@ -76,6 +73,8 @@ test('two words can be stolen together, including your own', () => {
   const res = claim(S(), st, 'TEAPOTS', [st.wid('TEA'), st.wid('POT')]);
   R.commit(st.g, st.players, 'a', res);
   assert.deepEqual(st.players.map((p) => p.words.map((w) => w.text)), [['TEAPOTS'], []]);
+  const st2 = setup('S', { a: ['TEA'], b: ['POT'] });
+  assert.equal(claim(S(), st2, 'TEAPOTS').chosen.length, 2); // found without tapping too
 });
 
 test('a word someone just took can’t be stolen', () => {
@@ -85,11 +84,23 @@ test('a word someone just took can’t be stolen', () => {
   assert.throws(() => claim(S(), st, 'COVER', [id]), /just took/);
 });
 
-test('automatic steal mode finds the steal by itself', () => {
+test('steals don’t need the word tapped: the server finds it', () => {
   const st = setup('R', { a: ['COVE'] });
-  const res = claim(S({ stealMode: 'auto' }), st, 'COVER');
+  const res = claim(S(), st, 'COVER');
   assert.equal(res.chosen[0].w.text, 'COVE');
   assert.deepEqual(res.rem, { R: 1 });
+  // pool letters alone are used before stealing
+  const st2 = setup('COVER', { a: ['COVE'] });
+  assert.equal(claim(S(), st2, 'COVER').chosen.length, 0);
+  // nothing on the table fits: say which letters are missing
+  assert.throws(() => claim(S(), setup('CO', { a: ['DOG'] }), 'COVER'), /missing V, E, R/);
+});
+
+test('nothing can be flipped or claimed while paused', () => {
+  const st = setup('CAT', { a: [] });
+  st.g.paused = { pid: 'a', name: 'a' };
+  assert.throws(() => claim(S(), st, 'CAT'), /paused/);
+  assert.throws(() => R.flip(st.g), /paused/);
 });
 
 test('everyday list rejects obscure words', () => {

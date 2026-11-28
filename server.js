@@ -76,7 +76,8 @@ function snapshot(room, pid) {
     players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, online: online(room, p.id) })),
     game: g && {
       bag: g.bag.map((t) => [t.x, t.y, t.r]), // positions only, never the letters
-      pool: g.pool,
+      pool: g.paused ? g.pool.map((t) => ({ id: t.id, ch: '', rot: t.rot })) : g.pool, // face down while paused
+      paused: g.paused || null,
       flipper: g.flipper,
       lastFlip: g.lastFlip,
       over: g.over,
@@ -218,6 +219,7 @@ const ACTIONS = {
     needGame(room);
     const g = room.game;
     if (g.over) fail('The game is over.');
+    if (g.paused) fail('The game is paused.');
     if (!g.bag.length) fail('The bag is empty.');
     if (g.flipper !== me.id) fail('Not your turn to flip. ' + room.players.find((p) => p.id === g.flipper).name + ' is up.');
     doFlip(room, me.id);
@@ -237,11 +239,32 @@ const ACTIONS = {
     return out;
   },
 
+  // anyone can pause or resume; while paused nothing moves and the middle is hidden
+  pause(b) {
+    const { room, me } = auth(b);
+    needGame(room);
+    const g = room.game;
+    if (g.over || g.paused) return;
+    g.paused = { pid: me.id, name: me.name };
+    changed(room);
+  },
+
+  resume(b) {
+    const { room } = auth(b);
+    needGame(room);
+    const g = room.game;
+    if (!g.paused) return;
+    g.paused = null;
+    g.lastAction = Date.now(); // auto-flip and bots start counting again from now
+    changed(room);
+  },
+
   end(b) {
     const { room, me } = auth(b);
     needGame(room);
     const g = room.game;
     if (g.over) return;
+    if (g.paused) fail('The game is paused.');
     if (g.bag.length) fail('There are still tiles in the bag.');
     g.over = true;
     g.endNote = '';
@@ -300,7 +323,7 @@ setInterval(() => {
   for (const room of rooms.values()) {
     if (now - room.touched > ROOM_TTL && !clients.size) { rooms.delete(room.code); persist(); continue; }
     const g = room.game;
-    if (room.phase !== 'game' || !g || g.over) continue;
+    if (room.phase !== 'game' || !g || g.over || g.paused) continue;
     if (botTurn(room, now)) { changed(room); continue; }
     if (!g.bag.length) continue;
     const f = room.players.find((p) => p.id === g.flipper);

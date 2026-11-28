@@ -111,6 +111,9 @@ main { display: flex; flex-direction: column; align-items: center; gap: 18px; }
   border-radius: 8px; box-shadow: 0 4px 0 var(--tile-edge), 0 6px 10px rgba(42,32,16,.25);
   font: 700 28px Fredoka, sans-serif; color: #1A1A1A;
 }
+.pool.down div { background: #F1E6C8; color: transparent; box-shadow: 0 0 0 1px var(--tile-edge), 0 4px 0 #CDBD93, 0 6px 10px rgba(42,32,16,.2); }
+.over .resume { margin-left: auto; color: var(--ink); box-shadow: none; }
+.bar button:disabled, .bar input:disabled { opacity: .5; cursor: default; }
 .pool div.new { box-shadow: 0 4px 0 var(--accent), 0 6px 10px rgba(42,32,16,.25); animation: pop .25s ease-out; }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
 .turn { margin: 0; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--muted); }

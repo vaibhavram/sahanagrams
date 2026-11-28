@@ -162,6 +162,12 @@ main { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .log ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .log li { font-size: 14px; line-height: 1.4; padding: 8px 12px; border-radius: 10px; background: #fff; }
 .log li:first-child { background: var(--soft); font-weight: 700; }
+.log li { display: flex; align-items: center; gap: 10px; }
+.log li .txt { flex: 1 1 auto; }
+.log li.undone .txt { text-decoration: line-through; opacity: .55; }
+.log li.undone { background: #fff; font-weight: 400; }
+.log .note { font-size: 12px; font-weight: 700; color: var(--muted); }
+.log .undo { flex: none; min-height: 32px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font-weight: 800; font-size: 13px; cursor: pointer; }
 
 /* claim animation: copies of tiles flying into a new word */
 .fly-layer { position: fixed; inset: 0; pointer-events: none; z-index: 20; }

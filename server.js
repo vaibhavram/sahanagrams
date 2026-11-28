@@ -249,6 +249,15 @@ const ACTIONS = {
     changed(room);
   },
 
+  // while paused, take back a claim everyone agrees shouldn't count
+  undo(b) {
+    const { room, me } = auth(b);
+    needGame(room);
+    try { R.undoClaim(room.game, room.players, String(b.id || ''), me.name); }
+    catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
+    changed(room);
+  },
+
   resume(b) {
     const { room } = auth(b);
     needGame(room);

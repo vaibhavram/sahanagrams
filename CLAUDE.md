@@ -29,6 +29,13 @@ Claim animation (`useClaimAnimation` in `public/app.js`): every player sees it f
 - Claim log entries carry `wid` (the new word's id) and `stolen[].wid` so browsers know which tiles moved.
 - Skipped when the browser asks for reduced motion.
 
+Undo (only while paused): any claim in the play by play whose word is still on the table as it was made gets an Undo button. Anyone can press it, after a confirm prompt.
+- The word leaves the claimer, stolen words go back to their owners (same ids), and the pool tiles return.
+- If it was the latest move, the flip turn goes back too.
+- To undo a word that was stolen since, undo that later steal first.
+- The log line stays, crossed out with "undone by X".
+- Claim log entries store `took` (the pool tiles) and `prevFlipper` for this.
+
 Pause: anyone in the game can pause or resume. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words.
 
 ## Screens and flow

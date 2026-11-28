@@ -429,6 +429,14 @@ function Game({ room, act }) {
     }
   };
 
+  // undo (while paused): only claims whose word is still on the table as it was made
+  const canUndo = (e) => e.t === 'claim' && !e.undone && e.took && allIds.has(e.wid);
+  const undo = (e) => {
+    const who = e.pid === room.me ? 'your' : e.name + '’s';
+    if (!confirm(`Undo ${who} ${e.word}? Its tiles go back where they came from.`)) return;
+    act('undo', { id: e.id }).then(() => setMsg(null), (err) => setMsg({ ok: false, text: err.message }));
+  };
+
   const toggle = (id) => { setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]); setMsg(null); };
   const ordered = [...room.players.filter((p) => p.id === room.me), ...room.players.filter((p) => p.id !== room.me)];
   const selNames = [];
@@ -443,7 +451,7 @@ function Game({ room, act }) {
   return html`<div class="game">
     ${g.over && html`<div class="over" role="status"><b>Game over</b><span>${winnerText(room)}</span></div>`}
     ${paused && html`<div class="over" role="status"><b>Paused</b>
-      <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}</span>
+      <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some(canUndo) ? ' A word shouldn’t count? Undo it in the play by play.' : ''}</span>
       <button type="button" class="btn primary sm resume" onClick=${() => act('resume').catch((e) => setMsg({ ok: false, text: e.message }))}>Resume</button>
     </div>`}
     <main>
@@ -501,7 +509,11 @@ function Game({ room, act }) {
 
       <section class="log" aria-labelledby="log-h">
         <h2 id="log-h">Play by play</h2>
-        <ol>${g.log.map((e) => html`<li key=${e.id}>${logText(e, room.me)}</li>`)}</ol>
+        <ol>${g.log.map((e) => html`<li key=${e.id} class=${e.undone ? 'undone' : ''}>
+          <span class="txt">${logText(e, room.me)}</span>
+          ${e.undone && html`<span class="note">undone${e.undone.name ? ' by ' + e.undone.name : ''}</span>`}
+          ${paused && canUndo(e) && html`<button type="button" class="undo" onClick=${() => undo(e)}>Undo</button>`}
+        </li>`)}</ol>
       </section>
     </section>
   </div>`;

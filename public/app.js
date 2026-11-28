@@ -388,11 +388,24 @@ function Game({ room, act }) {
   const allIds = new Set(room.players.flatMap((p) => p.words.map((w) => w.id)));
   useEffect(() => { if (selected.some((id) => !allIds.has(id))) setSelected(selected.filter((id) => allIds.has(id))); });
 
+  // space pauses and resumes (words never have spaces, so it works in the word bar too)
+  const togglePause = useRef(null);
+  togglePause.current = () => {
+    if (g.over) return;
+    act(g.paused ? 'resume' : 'pause').catch((err) => setMsg({ ok: false, text: err.message }));
+  };
+
   // typing anywhere on the page goes into the word bar
   useEffect(() => {
     const onKey = (e) => {
       const t = e.target;
-      if (e.metaKey || e.ctrlKey || e.altKey || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'))) return;
+      const field = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+      if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && (!field || t.id === 'word-input')) {
+        e.preventDefault();
+        if (!e.repeat) togglePause.current();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || field) return;
       if (/^[a-zA-Z]$/.test(e.key) || e.key === 'Enter') inputRef.current && inputRef.current.focus();
     };
     addEventListener('keydown', onKey);
@@ -475,6 +488,10 @@ function Game({ room, act }) {
             autocapitalize="characters" spellcheck="false" autofocus disabled=${paused} placeholder=${paused ? 'Paused' : canFlip ? 'Type a word, or Enter to flip' : 'Type a word…'} />
           <button type="submit" disabled=${paused}>Claim</button>
         </form>
+        ${!g.over && html`<div class="keys" aria-hidden="true">
+          ${!paused && html`<span><kbd>⏎ Enter</kbd>${canFlip ? 'flip or claim' : 'claim'}</span>`}
+          <span><kbd>␣ Space</kbd>${paused ? 'resume' : 'pause'}</span>
+        </div>`}
         ${msg && html`<p class=${'msg' + (msg.ok ? ' ok' : '')} role="status">${msg.text}</p>`}
       </section>
     </main>

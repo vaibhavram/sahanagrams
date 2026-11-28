@@ -130,6 +130,14 @@ main { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .bar input:focus { outline: none; }
 .bar input::placeholder { text-transform: none; letter-spacing: 0; font-size: 18px; }
 .bar button { flex: 0 0 auto; min-height: 46px; padding: 0 22px; border-radius: 999px; border: 0; background: var(--accent); color: var(--ink); font-weight: 800; font-size: 16px; cursor: pointer; }
+/* keyboard shortcut hints under the word bar (hidden on touch-only devices) */
+.keys { display: flex; justify-content: center; gap: 18px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.keys span { display: inline-flex; align-items: center; gap: 6px; }
+.keys kbd {
+  font: 700 12px Nunito, sans-serif; color: var(--ink); background: var(--tile); padding: 3px 8px; border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--tile-edge), 0 2px 0 var(--tile-edge);
+}
+@media (hover: none) and (pointer: coarse) { .keys { display: none; } }
 .msg { margin: 0; padding: 10px 14px; border-radius: 12px; font-size: 15px; font-weight: 600; text-align: center; background: #FDE2DD; color: #8F1B1B; }
 .msg.ok { background: #E3F3DF; color: #1E5E34; }
 

@@ -36,7 +36,7 @@ Undo (only while paused): any claim in the play by play whose word is still on t
 - The log line stays, crossed out with "undone by X".
 - Claim log entries store `took` (the pool tiles) and `prevFlipper` for this.
 
-Pause: anyone in the game can pause or resume. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words.
+Pause: anyone in the game can pause or resume, with the Pause button or Space (it works inside the word bar too, since words never contain spaces). Key hints (Enter, Space) show under the word bar, except on touch-only devices. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words.
 
 ## Screens and flow
 

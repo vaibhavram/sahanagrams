@@ -23,6 +23,12 @@ A Bananagrams variant invented by Vaibhav and friends, named after their friend 
 
 Words allowed (everyday or full list) · shortest word (3/4/5) · block plurals and tenses (on/off) · block related forms (on/off) · bag (full 144 or half 79) · auto-flip if the flipper stalls (off/10/20/30 s) · bot speed (relaxed/normal/quick).
 
+Claim animation (`useClaimAnimation` in `public/app.js`): every player sees it for every claim.
+- Grab from the middle: the tiles fly from the pool into the new word.
+- Steal or extending your own word: the old word's tiles and the new tiles gather above the new word's spot in their old order (HOOP + Y E), then slide into the new order (PHOOEY).
+- Claim log entries carry `wid` (the new word's id) and `stolen[].wid` so browsers know which tiles moved.
+- Skipped when the browser asks for reduced motion.
+
 Pause: anyone in the game can pause or resume. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words.
 
 ## Screens and flow

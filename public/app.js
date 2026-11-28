@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { html, render, useState, useEffect, useLayoutEffect, useRef } from './vendor/preact-htm.js';
 
 // ───────────────────────── helpers
 const ls = {
@@ -303,6 +303,77 @@ function winnerText(room) {
   return (room.game.endNote ? room.game.endNote + ' ' : '') + verdict;
 }
 
+// ───────────────────────── claim animation
+// After every render, remember where each pool tile and each word's letters are on screen.
+// When a new claim shows up in the log, fly copies of its tiles from where they were
+// (pool tiles, and the stolen word's letters) into the new word. For steals, the tiles
+// first gather in their old order (COVE + R), then slide into the new word's order.
+function measure() {
+  const pool = new Map(), words = new Map();
+  const at = (el) => { const r = el.getBoundingClientRect(); return { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height }; };
+  for (const el of document.querySelectorAll('.pool [data-tid]')) pool.set(el.dataset.tid, { r: at(el), ch: el.textContent, rot: +el.dataset.rot || 0 });
+  for (const el of document.querySelectorAll('[data-wid]')) words.set(el.dataset.wid, [...el.querySelectorAll('.l')].map((l) => ({ r: at(l), ch: l.textContent, rot: 0 })));
+  return { pool, words };
+}
+
+function animateClaim(entry, before, poolNow) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const dest = [...document.querySelectorAll(`[data-wid="${entry.wid}"] .l`)];
+  if (!dest.length) return;
+  const stolen = (entry.stolen || []).flatMap((s) => before.words.get(s.wid) || []);
+  const stillThere = new Set(poolNow.map((t) => t.id));
+  const fromPool = [...before.pool].filter(([id]) => !stillThere.has(id)).map(([, v]) => v);
+  const sources = [...stolen, ...fromPool]; // old order: the stolen word, then the new tiles
+  const used = new Set();
+  const steal = stolen.length > 0;
+  const layer = document.createElement('div');
+  layer.className = 'fly-layer';
+  document.body.appendChild(layer);
+  const d0 = dest[0].getBoundingClientRect();
+  const gap = dest.length > 1 ? dest[1].getBoundingClientRect().left - d0.right : 4;
+  let left = dest.length;
+  dest.forEach((el, i) => {
+    const d = el.getBoundingClientRect();
+    const k = sources.findIndex((src, j) => !used.has(j) && src.ch === el.textContent);
+    if (k >= 0) used.add(k);
+    const src = k >= 0 ? sources[k] : { r: { left: d.left + scrollX, top: d.top + scrollY - 60, width: d.width, height: d.height }, rot: 0 };
+    const from = `translate(${src.r.left - scrollX - d.left}px, ${src.r.top - scrollY - d.top}px) scale(${src.r.width / d.width}, ${src.r.height / d.height}) rotate(${src.rot}deg)`;
+    const tile = document.createElement('span');
+    tile.className = 'fly';
+    tile.textContent = el.textContent;
+    Object.assign(tile.style, { left: d.left + 'px', top: d.top + 'px', width: d.width + 'px', height: d.height + 'px' });
+    layer.appendChild(tile);
+    el.style.visibility = 'hidden';
+    const ease = 'cubic-bezier(.3,.7,.3,1)';
+    const frames = [{ transform: from, easing: ease }];
+    if (steal) {
+      // huddle: line up in the old order at the new word's spot, a little above it
+      const huddle = `translate(${d0.left + (k >= 0 ? k : i) * (d.width + gap) - d.left}px, -14px)`;
+      frames.push({ transform: huddle, offset: 0.38 }, { transform: huddle, offset: 0.62, easing: ease });
+    }
+    frames.push({ transform: 'none' });
+    const a = tile.animate(frames, { duration: steal ? 1600 : 600, delay: steal ? 0 : i * 45, fill: 'both' });
+    a.onfinish = a.oncancel = () => {
+      el.style.visibility = '';
+      if (--left === 0) layer.remove();
+    };
+  });
+}
+
+function useClaimAnimation(g) {
+  const before = useRef(null);
+  const lastId = useRef(undefined);
+  useLayoutEffect(() => {
+    const top = g.log[0];
+    const id = top ? top.id : null;
+    if (lastId.current !== undefined && id !== lastId.current && top && top.t === 'claim' && top.wid && before.current) {
+      try { animateClaim(top, before.current, g.pool); } catch (e) { console.error(e); }
+    }
+    lastId.current = id;
+    before.current = measure();
+  });
+}
+
 function Game({ room, act }) {
   const g = room.game;
   const s = room.settings;
@@ -311,6 +382,7 @@ function Game({ room, act }) {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
+  useClaimAnimation(g);
 
   // drop selections of words that have moved
   const allIds = new Set(room.players.flatMap((p) => p.words.map((w) => w.id)));
@@ -380,7 +452,7 @@ function Game({ room, act }) {
           ${g.bag.map(([x, y, r]) => html`<div style=${`left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${r}deg)`}></div>`)}
         </div>
         <div class=${'pool' + (paused ? ' down' : '')}>
-          ${g.pool.map((t) => html`<div key=${t.id} class=${t.id === g.lastFlip && !paused ? 'new' : ''} style=${`transform:rotate(${t.rot || 0}deg)`}>${t.ch}</div>`)}
+          ${g.pool.map((t) => html`<div key=${t.id} data-tid=${t.id} data-rot=${t.rot || 0} class=${t.id === g.lastFlip && !paused ? 'new' : ''} style=${`transform:rotate(${t.rot || 0}deg)`}>${t.ch}</div>`)}
         </div>
         <p class=${'turn' + (canFlip ? ' mine' : '')}>${turnText}</p>
         ${bagEmpty && !g.over && html`<button type="button" class="btn ghost" onClick=${() => act('end').catch((e) => setMsg({ ok: false, text: e.message }))}>Nobody can make a word? End it</button>`}
@@ -416,7 +488,7 @@ function Game({ room, act }) {
             <div class="words">
               ${p.words.map((w) => {
                 const on = selected.includes(w.id);
-                return html`<button type="button" key=${w.id} class=${'word' + (on ? ' on' : '')} disabled=${g.over || paused} aria-pressed=${on ? 'true' : 'false'}
+                return html`<button type="button" key=${w.id} data-wid=${w.id} class=${'word' + (on ? ' on' : '')} disabled=${g.over || paused} aria-pressed=${on ? 'true' : 'false'}
                   aria-label=${(on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)} onClick=${() => toggle(w.id)}>
                   <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
                   <span class="pts">+${w.text.length - 2}</span>

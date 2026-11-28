@@ -48,6 +48,12 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
   - Two words are "related" if they share an inflection family (blocked when "plurals/tenses" is on) or a `~` group (blocked when "related forms" is on).
 - `scripts/build_words.py` regenerates the file. Usage: `python3 scripts/build_words.py <scowl-pre.txt> <english-wordnet/src/yaml> <out.json>`.
   - Word list: English Speller Database (formerly SCOWL), https://github.com/en-wl/wordlist (`data/scowl-pre.txt`), sizes ≤70 plus ENABLE.
+    - Everyday = SCOWL size ≤50. Vaibhav looked at samples: size 60 adds about 10k families, half of them obscure. CUBBY is size 70, so no cutoff fixes it.
+    - The parser follows SCOWL's documented format.
+      - It reads spelling tags (`A`/`B`/`_v`…), definition notes `{…}`, usage notes `(…)` and `(a | ~: b)` alternatives.
+      - British-only spellings, rare variants, uncommon or "inapplicable" plurals (ABANDONMENTS) and vulgar words go in the full list only. Offensive words and archaic or misspelt forms are dropped.
+      - Before 2026-11-28 it skipped all of these, which lost COLOR, OKAY and DIE and invented about 10k junk words like CHILDS and AUTHORITYS.
+    - `npm test` has a regression test for this.
   - Derivations: Open English WordNet, https://github.com/globalwordnet/english-wordnet (`src/yaml`, `derivation` + `pertainym`).
 - Vaibhav wants Merriam-Webster eventually. Options:
   - MW Collegiate Dictionary API: free for non-commercial use, 1000 queries/day per key, needs a server-side proxy for the key.

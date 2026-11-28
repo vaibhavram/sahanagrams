@@ -103,6 +103,19 @@ test('nothing can be flipped or claimed while paused', () => {
   assert.throws(() => R.flip(st.g), /paused/);
 });
 
+test('word list: spelling variants, homographs and rare plurals parse correctly', () => {
+  const full = S(), everyday = S({ wordList: 'everyday' });
+  // words SCOWL tags by region/variant, or with definition notes, were once dropped
+  for (const w of ['DIE', 'DIES', 'DIED', 'DICE', 'COLOR', 'GRAY', 'GREY', 'OKAY', 'DONUT', 'KETCHUP', 'JUDGMENT', 'FAVOR', 'WAS'])
+    assert.ok(R.isWord(dict, everyday, w), w);
+  // British spellings and rare plurals: full list only
+  for (const w of ['COLOUR', 'ABANDONMENTS', 'IRES']) { assert.ok(R.isWord(dict, full, w), w); assert.ok(!R.isWord(dict, everyday, w), w); }
+  // possessives and glued-together variants were once turned into "words"
+  for (const w of ['CHILDS', 'CHILDRENS', 'PAIRSPAIR', 'BEGOTBEGAT', 'AUTHORITYS']) assert.ok(!R.isWord(dict, full, w), w);
+  assert.ok(R.related(dict, full, 'DIE', 'DIED'));
+  assert.ok(!R.related(dict, full, 'COME', 'INCOME'));
+});
+
 test('everyday list rejects obscure words', () => {
   assert.ok(claim(S(), setup('AALII'), 'AALII'));
   assert.throws(() => claim(S({ wordList: 'everyday' }), setup('AALII'), 'AALII'), /everyday/);

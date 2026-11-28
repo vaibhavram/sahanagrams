@@ -1,33 +1,111 @@
+# Builds data/words.json from the English Speller Database (SCOWL) and Open English WordNet.
+# Usage: python3 scripts/build_words.py <wordlist/data/scowl-pre.txt> <english-wordnet/src/yaml> <out.json>
+#
+# Output: {"fam": [...]} where each entry is a space-separated group of lowercase words:
+#   "*word words ..."  an inflection family on the everyday list
+#   "word words ..."   an inflection family on the full list only
+#   "~word words ..."  a derivation group (WORK/WORKER), used only to block related-form steals
+#
+# scowl-pre.txt format (see the README of https://github.com/en-wl/wordlist), one lemma per line:
+#   SIZES: [VARIANT-INFO: ]LEMMA [<POS>] [{defn note}] [(usage note)][: ENTRY, ENTRY...] [# comment]
+#   e.g. "35 [12dicts] 40 [3esl] ...: A Cv DV: color <n>: colors, color's"
+#        "35 ...: die <v> {expire}"   then   "35 ...: - <v> {expire}: died, dying, dies"
+#        "35 ...: pair <n>: (pairs | ~: pair)"
 import sys, re, json, glob, yaml
+
 src, wn_dir, out = sys.argv[1], sys.argv[2], sys.argv[3]
-def levels(head):
-    nums = [int(x) for x in re.findall(r'(?<!\[)\b(\d+)\b', head)]
-    return (min(nums) if nums else 999), ('[enable]' in head)
-fams, famlvl = {}, {}
-lemma = None
-for line in open(src, encoding='utf-8'):
-    line = line.rstrip('\n')
-    if not line.strip(): lemma = None; continue
+
+FULL_MAX = 70      # SCOWL size: largest size in the full list (plus anything in ENABLE)
+EVERYDAY_MAX = 50  # SCOWL size: largest size on the everyday list
+# variant levels: preferred spelling 0, then . = ? v ~ V (acceptable) @ (archaic) - (uncommon) x (misspelling)
+LEVEL = {'': 0, '.': 1, '=': 2, '?': 3, 'v': 4, '~': 5, 'V': 6, '@': 7, '-': 8, 'x': 9}
+ACCEPTABLE = 6     # spellings up to this level are valid words
+VARIANT_RE = re.compile(r'^\+?((?:[_ABZCD][.=?v~V@x-]?)(?: [_ABZCD][.=?v~V@x-]?)*): (.*)$')
+LEMMA_RE = re.compile(r'^([-@!]?)(\S+?)([*@~!†-]?)(?: <([^>]*)>)?(?: \{[^}]*\})?(?: \(([^)]*)\))?(?:: (.*))?$')
+
+def variant_levels(info):
+    """(best level for any spelling, best level for American/neutral spelling)"""
+    toks = [(t[0], LEVEL.get(t[1:], 9)) for t in info.split(' ')]
+    us = [lv for sp, lv in toks if sp in '_A']
+    return min(lv for _, lv in toks), (min(us) if us else 99)
+
+def split_entries(s):
+    """'a, (b | ~: c), d' -> ['a', '(b | ~: c)', 'd'] (commas inside brackets don't split)"""
+    out, depth, cur = [], 0, ''
+    for ch in s:
+        if ch == '(': depth += 1
+        elif ch == ')': depth -= 1
+        if ch == ',' and depth == 0:
+            out.append(cur.strip()); cur = ''
+        else:
+            cur += ch
+    if cur.strip(): out.append(cur.strip())
+    return out
+
+def derived_words(entry):
+    """Words from one inflection entry as (main, extra). Extra forms are valid but rare, so they go in
+    the full list only: rarer variants, and forms SCOWL marks uncommon (-), infrequent (!) or
+    inapplicable (~, e.g. ABANDONMENTS, IRES). Archaic forms, misspellings and possessives are dropped."""
+    alts = entry[1:-1].split('|') if entry.startswith('(') and entry.endswith(')') else [entry]
+    main, extra = [], []
+    for alt in alts:
+        alt, lv = alt.strip(), 0
+        m = re.match(r'^([_ABZCD]?[.=?v~V@x-]?): (.*)$', alt)
+        if m:
+            lv, alt = LEVEL.get(m.group(1).lstrip('_ABZCD'), 9), m.group(2)
+            if lv > ACCEPTABLE: continue
+        m = re.match(r'^([a-z]+)([*!~-]?)$', alt)
+        if not m: continue
+        (extra if lv > 4 or m.group(2) in ('!', '~', '-') else main).append(m.group(1))
+    return main, extra
+
+fams, famlvl, extras = {}, {}, {}
+lemma, by_marker = None, {}
+for raw in open(src, encoding='utf-8'):
+    line = re.sub(r'\s+#.*$', '', raw.rstrip('\n'))
+    if not line.strip() or line.startswith('#'):
+        lemma, by_marker = None, {}
+        continue
     if ': ' not in line: continue
     head, rest = line.split(': ', 1)
-    m = re.match(r'(.+?) <([^>]*)>(?:: (.*))?$', rest)
+    marker, any_lv, us_lv = None, 0, 0
+    m = VARIANT_RE.match(rest)
+    if m:
+        marker, rest = m.group(1), m.group(2)
+        any_lv, us_lv = variant_levels(marker)
+    m = LEMMA_RE.match(rest)
     if not m: continue
-    word, pos, infl = m.groups()
-    if word != '-':
-        lemma = word if ('upper' not in pos and 'abbr' not in pos) else None
-        if lemma and not re.fullmatch(r'[a-z]+', lemma): lemma = None
-    lv, en = levels(head)
-    if lemma is None or not (lv <= 70 or en): continue
+    group_ann, word, ann, pos, usage, infl = m.groups()
+    pos, usage = pos or '', usage or ''
+    if word == '-' and not group_ann:
+        # more forms of the lemma above (of the same spelling, in a variant group)
+        if marker is not None: lemma = by_marker.get(marker)
+    else:
+        ok =(re.fullmatch(r'[a-z]+', word) and 'upper' not in pos and 'abbr' not in pos
+              and group_ann not in ('-', '@') and ann not in ('-', '@', '~'))
+        lemma = word if ok else None
+        if marker is not None: by_marker[marker] = lemma
+    nums = [int(x) for x in re.findall(r'(?<!\[)\b(\d+)\b', head)]
+    lv = min(nums) if nums else 999
+    enable = '[enable]' in head
+    if lemma is None or not (lv <= FULL_MAX or enable): continue
+    if any_lv > ACCEPTABLE: continue                 # archaic, uncommon or misspelt spelling
+    if 'offensive' in usage: continue                # slurs: in neither list
+    if us_lv > ACCEPTABLE or 'vulgar' in usage:      # British-only spellings, vulgar words: full list only
+        lv = max(lv, EVERYDAY_MAX + 1)
     f = fams.setdefault(lemma, set())
+    x = extras.setdefault(lemma, set())
     famlvl[lemma] = min(famlvl.get(lemma, 999), lv)
     if word != '-': f.add(lemma)
     if infl:
-        for w in infl.split(','):
-            w = re.sub(r'[^a-z]', '', w.strip())
-            if w: f.add(w)
+        for e in split_entries(infl):
+            main, extra = derived_words(e)
+            f.update(main); x.update(extra)
+
 for k in list(fams):
     fams[k] = set(w for w in fams[k] if len(w) >= 3)
-    if not fams[k]: del fams[k]
+    extras[k] = set(w for w in extras.get(k, ()) if len(w) >= 3) - fams[k]
+    if not fams[k] and not extras[k]: del fams[k]
 # word -> lemmas
 w2l = {}
 for l, ws in fams.items():
@@ -53,13 +131,10 @@ for L, Ts in deriv.items():
         if T not in fams: continue
         groups.add(tuple(sorted(fams[L] | fams[T])))
 lines = []
-for l, ws in fams.items():
-    lines.append(('*' if famlvl[l] <= 50 else '') + ' '.join(sorted(ws)))
+for l, ws in sorted(fams.items()):
+    if ws: lines.append(('*' if famlvl[l] <= EVERYDAY_MAX else '') + ' '.join(sorted(ws)))
+    # rare forms: a second, full-list-only family, so they're valid and still count as the same family
+    if extras[l]: lines.append(' '.join(sorted(ws | extras[l])))
 lines += ['~' + ' '.join(g) for g in sorted(groups)]
 json.dump({"source": "ESDB/SCOWL (en-wl/wordlist) + Open English WordNet derivations", "fam": lines}, open(out, 'w'), separators=(',', ':'))
-print(len(fams), 'families', len(groups), 'derivation pairs', len(w2l), 'words')
-def rel(a, b):
-    A = [set(fams[l]) for l in w2l.get(a, [])] + [set(g) for g in groups if a in g]
-    return any(b in s for s in A)
-for a, b in [('work','worker'),('kind','kindly'),('cove','cover'),('shirk','shirking'),('cover','covered'),('happy','happiest'),('teach','teacher'),('heat','heater'),('care','racer'),('shirk','whisker'),('bake','baker'),('ear','earn')]:
-    print(a, b, rel(a, b))
+print(len(fams), 'families,', sum(1 for l in fams if famlvl[l] <= EVERYDAY_MAX), 'everyday,', len(groups), 'derivation groups,', len(w2l), 'words')

@@ -1,0 +1,13 @@
+{
+  "name": "sahanagrams",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sahanagrams: a real-time multiplayer word-stealing tile game for friends.",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}

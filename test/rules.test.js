@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as R from '../lib/rules.js';
+
+const dict = R.loadDict(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'words.json'));
+const S = (o = {}) => R.cleanSettings(o);
+
+// a game with a given pool, and players holding given words
+function setup(pool, words = {}) {
+  const g = R.newGame(S());
+  g.pool = pool.split('').map((ch, i) => ({ id: 'p' + i, ch, rot: 0 }));
+  let n = 1;
+  const players = Object.entries(words).map(([id, ws]) => ({ id, name: id, words: ws.map((text) => ({ id: 'x' + n++, text })) }));
+  if (!players.length) players.push({ id: 'a', name: 'a', words: [] });
+  return { g, players, wid: (text) => players.flatMap((p) => p.words).find((w) => w.text === text).id };
+}
+const claim = (s, { g, players }, word, sel = []) => R.resolveClaim(dict, s, g, players, word, sel);
+
+test('bag has the standard 144 tiles, half bag has 79', () => {
+  assert.equal(R.bagSize('full'), 144);
+  assert.equal(R.bagSize('half'), 79);
+  const g = R.newGame(S());
+  assert.equal(g.bag.length, 144);
+  assert.equal(g.bag.filter((t) => t.ch === 'E').length, 18);
+});
+
+test('a word from the pool scores length - 2 and moves to the claimer, who flips next', () => {
+  const st = setup('CATXQ', { a: [], b: [] });
+  const res = claim(S(), st, 'cat');
+  const out = R.commit(st.g, st.players, 'b', res);
+  assert.equal(out.pts, 1);
+  assert.deepEqual(st.players[1].words.map((w) => w.text), ['CAT']);
+  assert.deepEqual(st.g.pool.map((t) => t.ch).join(''), 'XQ');
+  assert.equal(st.g.flipper, 'b');
+});
+
+test('minimum length, word list and missing letters', () => {
+  assert.throws(() => claim(S(), setup('AT'), 'AT'), /at least 3/);
+  assert.throws(() => claim(S({ minLen: 4 }), setup('CAT'), 'CAT'), /at least 4/);
+  assert.throws(() => claim(S(), setup('XQZ'), 'XQZ'), /isn’t in the word list/);
+  assert.throws(() => claim(S(), setup('CA'), 'CAT'), /missing T/);
+});
+
+test('steals take whole words and must add a pool tile', () => {
+  const st = setup('R', { a: ['COVE'] });
+  const res = claim(S(), st, 'COVER', [st.wid('COVE')]); // COVE → COVER is a genuinely new word
+  assert.equal(res.chosen.length, 1);
+  R.commit(st.g, st.players, 'a', res);
+  assert.deepEqual(st.players[0].words.map((w) => w.text), ['COVER']);
+
+  const st2 = setup('', { a: ['STOP'] });
+  assert.throws(() => claim(S(), st2, 'POTS', [st2.wid('STOP')]), /at least one tile/);
+  const st3 = setup('S', { a: ['CARTS'] });
+  assert.throws(() => claim(S(), st3, 'CASTS', [st3.wid('CARTS')]), /every letter of CARTS/);
+});
+
+test('tap mode: stealing needs the word tapped', () => {
+  const st = setup('R', { a: ['COVE'] });
+  assert.throws(() => claim(S(), st, 'COVER'), /Tap the word first/);
+});
+
+test('no plurals, tenses or related forms when those settings are on', () => {
+  const cases = [['COVER', 'ED', 'COVERED'], ['SHIRK', 'ING', 'SHIRKING'], ['WORK', 'ER', 'WORKER'], ['KIND', 'LY', 'KINDLY'], ['CAT', 'S', 'CATS']];
+  for (const [from, add, to] of cases) {
+    const st = setup(add, { a: [from] });
+    assert.throws(() => claim(S(), st, to, [st.wid(from)]), /another form/, `${from} → ${to}`);
+    const off = setup(add, { a: [from] });
+    assert.ok(claim(S({ blockInfl: false, blockRelated: false }), off, to, [off.wid(from)]), `${from} → ${to} allowed when rules are off`);
+  }
+});
+
+test('two words can be stolen together, including your own', () => {
+  const st = setup('S', { a: ['TEA'], b: ['POT'] });
+  const res = claim(S(), st, 'TEAPOTS', [st.wid('TEA'), st.wid('POT')]);
+  R.commit(st.g, st.players, 'a', res);
+  assert.deepEqual(st.players.map((p) => p.words.map((w) => w.text)), [['TEAPOTS'], []]);
+});
+
+test('a word someone just took can’t be stolen', () => {
+  const st = setup('R', { a: ['COVE'] });
+  const id = st.wid('COVE');
+  st.players[0].words = [];
+  assert.throws(() => claim(S(), st, 'COVER', [id]), /just took/);
+});
+
+test('automatic steal mode finds the steal by itself', () => {
+  const st = setup('R', { a: ['COVE'] });
+  const res = claim(S({ stealMode: 'auto' }), st, 'COVER');
+  assert.equal(res.chosen[0].w.text, 'COVE');
+  assert.deepEqual(res.rem, { R: 1 });
+});
+
+test('everyday list rejects obscure words', () => {
+  assert.ok(claim(S(), setup('AALII'), 'AALII'));
+  assert.throws(() => claim(S({ wordList: 'everyday' }), setup('AALII'), 'AALII'), /everyday/);
+});
+
+test('the game ends when the bag is empty and nothing can be made', () => {
+  const st = setup('QXZ', { a: [] });
+  st.g.bag = [];
+  R.endCheck(dict, S(), st.g, st.players);
+  assert.equal(st.g.over, true);
+  const st2 = setup('CAT', { a: [] });
+  st2.g.bag = [];
+  R.endCheck(dict, S(), st2.g, st2.players);
+  assert.equal(st2.g.over, false);
+});

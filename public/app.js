@@ -1,0 +1,424 @@
+import { html, render, useState, useEffect, useRef } from './vendor/preact-htm.js';
+
+// ───────────────────────── helpers
+const ls = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
+};
+const tokKey = (code) => 'sg:tok:' + code;
+const FULL = { A:13,B:3,C:3,D:6,E:18,F:3,G:4,H:3,I:12,J:2,K:2,L:5,M:3,N:8,O:11,P:3,Q:2,R:9,S:6,T:9,U:6,V:3,W:3,X:2,Y:3,Z:2 };
+const bagSize = (bag) => Object.values(FULL).reduce((a, n) => a + (bag === 'half' ? Math.max(1, Math.round(n / 2)) : n), 0);
+const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, stealMode: 'click', bag: 'full', autoFlip: 0 };
+const ROT = [-4, 3, -2, 4, -3, 2, -4, 3, -2, 4, -3];
+const score = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
+const codeFromPath = () => { const m = location.pathname.match(/^\/([A-Za-z]{4})\/?$/); return m ? m[1].toUpperCase() : ''; };
+
+async function api(action, body) {
+  const r = await fetch('/api/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || 'Something went wrong.'); e.status = r.status; throw e; }
+  return d;
+}
+
+// Live room state over Server-Sent Events. onGone fires if the server no longer knows this seat.
+function useRoom(code, token, onGone) {
+  const [room, setRoom] = useState(null);
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    if (!code || !token) { setRoom(null); return; }
+    let es, retry, dead = false;
+    const open = () => {
+      es = new EventSource(`/events?code=${code}&token=${token}`);
+      es.onmessage = (e) => { setRoom(JSON.parse(e.data)); setOnline(true); };
+      es.onerror = () => {
+        setOnline(false);
+        if (es.readyState !== EventSource.CLOSED) return; // the browser is retrying by itself
+        // the server refused the stream: find out whether the seat is gone or it was just a blip
+        api('check', { code, token }).then(() => { if (!dead) retry = setTimeout(open, 1500); }, (err) => {
+          if (dead) return;
+          if (err.status === 403 || err.status === 404) onGone(err.message);
+          else retry = setTimeout(open, 2500);
+        });
+      };
+    };
+    open();
+    return () => { dead = true; clearTimeout(retry); es && es.close(); };
+  }, [code, token]);
+  return [room, online];
+}
+
+// ───────────────────────── app
+function App() {
+  const [name, setName] = useState(ls.get('sg:name') || '');
+  const [code, setCode] = useState(() => { const c = codeFromPath(); return c && ls.get(tokKey(c)) ? c : ''; });
+  const token = code ? ls.get(tokKey(code)) : null;
+  const [joinCode, setJoinCode] = useState(codeFromPath());
+  const [homeErr, setHomeErr] = useState('');
+  const [creating, setCreating] = useState(false); // settings screen before a game exists
+  const [editing, setEditing] = useState(false);   // settings screen from the lobby
+  const [draft, setDraft] = useState(DEFAULTS);
+
+  const goHome = (err = '') => {
+    if (code) ls.set(tokKey(code), null);
+    setCode(''); setEditing(false); setCreating(false); setHomeErr(err);
+    history.replaceState(null, '', '/');
+  };
+  const [room, online] = useRoom(code, token, (msg) => { setJoinCode(code); goHome(msg); });
+
+  useEffect(() => {
+    const onPop = () => { const c = codeFromPath(); setJoinCode(c); setCode(c && ls.get(tokKey(c)) ? c : ''); };
+    addEventListener('popstate', onPop);
+    return () => removeEventListener('popstate', onPop);
+  }, []);
+
+  const enter = (c, tok) => {
+    ls.set(tokKey(c), tok);
+    history.pushState(null, '', '/' + c);
+    setCode(c); setCreating(false); setEditing(false); setHomeErr('');
+  };
+  const myName = name.trim();
+  const saveName = (v) => { setName(v); ls.set('sg:name', v.trim()); setHomeErr(''); };
+
+  const startCreate = () => {
+    if (!myName) return setHomeErr('Pop your name in first.');
+    setDraft(DEFAULTS); setCreating(true); setHomeErr('');
+  };
+  const confirmCreate = async () => {
+    try { const d = await api('create', { name: myName, settings: draft }); enter(d.code, d.token); }
+    catch (e) { setCreating(false); setHomeErr(e.message); }
+  };
+  const join = async (e) => {
+    e.preventDefault();
+    const c = joinCode.toUpperCase().replace(/[^A-Z]/g, '');
+    if (!myName) return setHomeErr('Pop your name in first.');
+    if (c.length !== 4) return setHomeErr('Game codes are 4 letters.');
+    try { const d = await api('join', { name: myName, code: c }); enter(d.code, d.token); }
+    catch (err) { setHomeErr(err.message); }
+  };
+
+  const act = (action, extra = {}) => api(action, { code, token, ...extra });
+  const leave = async () => { try { await act('leave'); } catch {} goHome(); };
+
+  let body;
+  const inRoom = code && room && room.code === code;
+  if (creating) {
+    body = html`<${Settings} s=${draft} set=${setDraft} label="Create game" onBack=${() => setCreating(false)} onSave=${confirmCreate} />`;
+  } else if (!code) {
+    body = html`<${Home} name=${name} setName=${saveName} joinCode=${joinCode} setJoinCode=${(v) => { setJoinCode(v.toUpperCase()); setHomeErr(''); }}
+      err=${homeErr} onCreate=${startCreate} onJoin=${join} />`;
+  } else if (!inRoom) {
+    body = html`<p class="waiting" style="text-align:center">Loading…</p>`;
+  } else if (editing && room.phase === 'lobby') {
+    body = html`<${Settings} s=${draft} set=${setDraft} label="Save settings" onBack=${() => setEditing(false)}
+      onSave=${async () => { try { await act('settings', { settings: draft }); } catch {} setEditing(false); }} />`;
+  } else if (room.phase === 'lobby') {
+    body = html`<${Lobby} room=${room} onLeave=${leave} onEdit=${() => { setDraft(room.settings); setEditing(true); }} act=${act} />`;
+  } else {
+    body = html`<${Game} room=${room} act=${act} />`;
+  }
+
+  const isHost = inRoom && room.hostId === room.me;
+  const inGame = inRoom && room.phase === 'game' && !creating;
+  const backToLobby = () => { if (room.game.over || confirm('End this game for everyone and go back to the lobby?')) act('lobby').catch(() => {}); };
+  const leaveGame = () => { if (room.game.over || confirm('Leave this game? Your words stay on the table.')) leave(); };
+
+  return html`<div class="page"><div class="wrap">
+    <header>
+      <h1 class="logo" aria-label="Sahanagrams" onClick=${() => { if (!code) { setCreating(false); } }}>
+        ${'SAHANAGRAMS'.split('').map((c, i) => html`<span aria-hidden="true" style=${`transform:rotate(${ROT[i]}deg)`}>${c}</span>`)}
+      </h1>
+      ${inGame && html`<div class="head-right">
+        <span class="pill-code">Game ${room.code}</span>
+        ${isHost ? html`<button type="button" class="btn sm" onClick=${backToLobby}>Back to lobby</button>`
+                 : html`<button type="button" class="btn sm" onClick=${leaveGame}>Leave</button>`}
+      </div>`}
+    </header>
+    ${body}
+  </div>${code && !online && html`<div class="offline" role="status">Reconnecting…</div>`}</div>`;
+}
+
+// ───────────────────────── home
+function Home({ name, setName, joinCode, setJoinCode, err, onCreate, onJoin }) {
+  const fromLink = joinCode.length === 4;
+  return html`<section class="card narrow" aria-labelledby="home-h">
+    <h2 id="home-h">Let’s play</h2>
+    <div class="field">
+      <label for="name-input">Your name</label>
+      <input id="name-input" class="input" value=${name} onInput=${(e) => setName(e.target.value)} maxlength="16" autocomplete="nickname" autofocus />
+    </div>
+    ${!fromLink && html`<button type="button" class="btn primary" onClick=${onCreate}>Start a new game</button>
+    <div class="or" aria-hidden="true">or join a friend’s</div>`}
+    <form onSubmit=${onJoin} class="field">
+      <label for="code-input">Game code</label>
+      <div class="row">
+        <input id="code-input" class="input code" value=${joinCode} onInput=${(e) => setJoinCode(e.target.value)} maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+        <button type="submit" class=${'btn' + (fromLink ? ' primary' : '')}>Join</button>
+      </div>
+    </form>
+    ${fromLink && html`<button type="button" class="btn ghost" style="align-self:center" onClick=${() => { setJoinCode(''); history.replaceState(null, '', '/'); }}>Start my own game instead</button>`}
+    ${err && html`<p class="err" role="status">${err}</p>`}
+  </section>`;
+}
+
+// ───────────────────────── settings (host)
+function Opt({ group, value, current, label, desc, onPick, big }) {
+  const on = value === current;
+  return html`<label class=${'opt' + (big ? ' big' : '') + (on ? ' on' : '')}>
+    <input type="radio" name=${group} checked=${on} onChange=${onPick} />
+    ${desc ? html`<span><span>${label}</span><span class="desc">${desc}</span></span>` : label}
+  </label>`;
+}
+
+function Settings({ s, set, label, onBack, onSave }) {
+  const up = (patch) => set({ ...s, ...patch });
+  const o = (group, key, value, lbl, desc, big) => html`<${Opt} group=${group} value=${value} current=${s[key]} label=${lbl} desc=${desc} big=${big} onPick=${() => up({ [key]: value })} />`;
+  return html`<section class="card" aria-labelledby="create-h">
+    <h2 id="create-h">Game settings</h2>
+    <fieldset><legend>Words allowed</legend>
+      ${o('words', 'wordList', 'everyday', 'Everyday words', 'Words most people know. Good for casual games.', true)}
+      ${o('words', 'wordList', 'full', 'Full word list', 'Includes obscure and Scrabble-style words like QI, ZA and AALII.', true)}
+    </fieldset>
+    <fieldset><legend>Shortest word</legend>
+      <div class="opts">${[3, 4, 5].map((n) => o('minlen', 'minLen', n, n + ' letters'))}</div>
+    </fieldset>
+    <fieldset style="gap:10px"><legend>Stealing</legend>
+      <label class="check"><input type="checkbox" checked=${s.blockInfl} onChange=${() => up({ blockInfl: !s.blockInfl })} />
+        <span><b>No plurals or tenses</b> <span class="ex">COVER → COVERED, SHIRK → SHIRKING</span></span></label>
+      <label class="check"><input type="checkbox" checked=${s.blockRelated} onChange=${() => up({ blockRelated: !s.blockRelated })} />
+        <span><b>No related forms</b> <span class="ex">WORK → WORKER, KIND → KINDLY</span></span></label>
+      <div class="opts" style="margin-top:4px">
+        ${o('stealmode', 'stealMode', 'click', 'Tap the word you’re stealing')}
+        ${o('stealmode', 'stealMode', 'auto', 'Work it out automatically')}
+      </div>
+    </fieldset>
+    <fieldset><legend>Bag</legend>
+      <div class="opts">
+        ${o('bag', 'bag', 'full', 'Full bag · ' + bagSize('full') + ' tiles')}
+        ${o('bag', 'bag', 'half', 'Half bag · ' + bagSize('half') + ' tiles')}
+      </div>
+    </fieldset>
+    <div class="field">
+      <label for="autoflip" style="font-size:16px">If the flipper stalls, flip for them after</label>
+      <select id="autoflip" class="input" value=${String(s.autoFlip)} onChange=${(e) => up({ autoFlip: Number(e.target.value) })}>
+        <option value="0">Never</option><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option>
+      </select>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn" onClick=${onBack}>Back</button>
+      <button type="button" class="btn primary" onClick=${onSave}>${label}</button>
+    </div>
+  </section>`;
+}
+
+function settingLines(s) {
+  return [
+    s.wordList === 'full' ? 'Full word list, obscure words welcome' : 'Everyday words only',
+    'Words of ' + s.minLen + '+ letters',
+    s.blockInfl && s.blockRelated ? 'Steals can’t just add a plural, tense or related form'
+      : s.blockInfl ? 'Steals can’t just add a plural or tense'
+      : s.blockRelated ? 'Steals can’t make a related form like WORK → WORKER' : 'Any steal that makes a real word counts',
+    s.stealMode === 'click' ? 'Tap the word you’re stealing' : 'Steals are worked out automatically',
+    (s.bag === 'half' ? 'Half bag, ' : 'Full bag, ') + bagSize(s.bag) + ' tiles',
+    s.autoFlip ? 'Auto-flip after ' + s.autoFlip + ' seconds' : 'No auto-flip',
+  ];
+}
+
+// ───────────────────────── lobby
+function Lobby({ room, onLeave, onEdit, act }) {
+  const [copied, setCopied] = useState('');
+  const [err, setErr] = useState('');
+  const isHost = room.hostId === room.me;
+  const people = room.players.filter((p) => !p.left);
+  const host = room.players.find((p) => p.id === room.hostId);
+  const link = location.origin + '/' + room.code;
+  const invite = 'Come play Sahanagrams with me! ' + link;
+  const copy = () => {
+    try { navigator.clipboard.writeText(invite).then(() => setCopied('yes'), () => setCopied('fail')); }
+    catch { setCopied('fail'); }
+  };
+  const start = () => act('start').catch((e) => setErr(e.message));
+  return html`<section class="card" aria-labelledby="lobby-h">
+    <div class="lobby-code">
+      <h2 id="lobby-h">Game code</h2>
+      <div class="code-tiles" aria-label=${room.code}>
+        ${room.code.split('').map((c, i) => html`<span aria-hidden="true" style=${`transform:rotate(${ROT[i]}deg)`}>${c}</span>`)}
+      </div>
+      <button type="button" class="btn sm" style="font-weight:800" onClick=${copy}>${copied === 'yes' ? 'Copied!' : 'Copy invite'}</button>
+      ${copied === 'fail' && html`<p class="invite-text">${invite}</p>`}
+    </div>
+    <div class="field" style="gap:10px">
+      <h3>Players · ${people.length}</h3>
+      <ul class="people">
+        ${people.map((p) => html`<li key=${p.id} class=${(p.id === room.me ? 'me' : '') + (p.online ? '' : ' off')}>
+          ${p.name}${p.id === room.me ? ' (you)' : ''}${p.id === room.hostId && html`<span class="tag">Host</span>`}
+        </li>`)}
+      </ul>
+    </div>
+    <div class="field" style="gap:8px">
+      <h3>Settings</h3>
+      <ul class="settings-list">${settingLines(room.settings).map((l) => html`<li>${l}</li>`)}</ul>
+    </div>
+    ${err && html`<p class="err" role="status">${err}</p>`}
+    <div class="actions">
+      <button type="button" class="btn" onClick=${onLeave}>Leave</button>
+      ${isHost ? html`
+        <button type="button" class="btn" onClick=${onEdit}>Edit settings</button>
+        <button type="button" class="btn primary" onClick=${start} disabled=${people.length < 2}>Start game</button>`
+      : html`<p class="waiting">Waiting for ${host ? host.name : 'the host'} to start…</p>`}
+    </div>
+  </section>`;
+}
+
+// ───────────────────────── game
+function logText(e, me) {
+  if (e.t === 'end') return (e.pid === me ? 'You' : e.name) + ' ended the game';
+  const mine = e.pid === me;
+  const who = mine ? 'You' : e.name;
+  if (!e.stolen.length) return `${who} grabbed ${e.word} from the middle (+${e.pts})`;
+  const parts = e.stolen.map((s) => {
+    if (s.pid === e.pid) return (mine ? 'your own ' : 'their own ') + s.text;
+    if (s.pid === me) return 'your ' + s.text;
+    return s.name + '’s ' + s.text;
+  });
+  return who + (mine ? ' turned ' : ' stole ') + parts.join(' + ') + (mine ? ' into ' : ' to make ') + e.word + ` (+${e.pts})`;
+}
+
+function winnerText(room) {
+  const ps = room.players;
+  const scores = ps.map(score);
+  const top = Math.max(...scores);
+  const winners = ps.filter((p, i) => scores[i] === top).map((p) => (p.id === room.me ? 'You' : p.name));
+  const verdict = top <= 0 ? 'Nobody scored.'
+    : winners.length > 1 ? 'Tie between ' + winners.join(' and ') + ' at ' + top + ' points.'
+    : winners[0] === 'You' ? 'You win with ' + top + ' points!' : winners[0] + ' wins with ' + top + ' points.';
+  return (room.game.endNote ? room.game.endNote + ' ' : '') + verdict;
+}
+
+function Game({ room, act }) {
+  const g = room.game;
+  const s = room.settings;
+  const click = s.stealMode === 'click';
+  const [input, setInput] = useState('');
+  const [selected, setSelected] = useState([]);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+
+  // drop selections of words that have moved
+  const allIds = new Set(room.players.flatMap((p) => p.words.map((w) => w.id)));
+  useEffect(() => { if (selected.some((id) => !allIds.has(id))) setSelected(selected.filter((id) => allIds.has(id))); });
+
+  // typing anywhere on the page goes into the word bar
+  useEffect(() => {
+    const onKey = (e) => {
+      const t = e.target;
+      if (e.metaKey || e.ctrlKey || e.altKey || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'))) return;
+      if (/^[a-zA-Z]$/.test(e.key) || e.key === 'Enter') inputRef.current && inputRef.current.focus();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+
+  const bagEmpty = !g.bag.length;
+  const myTurn = g.flipper === room.me;
+  const flipper = room.players.find((p) => p.id === g.flipper);
+  const canFlip = myTurn && !bagEmpty && !g.over;
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (busy || g.over) return;
+    const word = input.toUpperCase().replace(/[^A-Z]/g, '');
+    setBusy(true);
+    try {
+      if (!word) {
+        if (bagEmpty) return;
+        if (!myTurn) { setMsg({ ok: false, text: 'Not your turn to flip. ' + (flipper ? flipper.name : 'Someone else') + ' is up.' }); return; }
+        setMsg(null); setInput('');
+        await act('flip');
+      } else {
+        const r = await act('claim', { word, selected: click ? selected : [] });
+        setInput(''); setSelected([]);
+        setMsg({ ok: true, text: r.word + '! +' + r.pts + '.' + (g.bag.length ? ' You flip next.' : '') });
+      }
+    } catch (err) {
+      setMsg({ ok: false, text: err.message });
+    } finally {
+      setBusy(false);
+      inputRef.current && inputRef.current.focus();
+    }
+  };
+
+  const toggle = (id) => { setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]); setMsg(null); };
+  const ordered = [...room.players.filter((p) => p.id === room.me), ...room.players.filter((p) => p.id !== room.me)];
+  const selNames = [];
+  for (const p of ordered) for (const w of p.words) if (selected.includes(w.id)) selNames.push(p.id === room.me ? 'your ' + w.text : p.name + '’s ' + w.text);
+
+  const turnText = g.over ? 'Game finished'
+    : bagEmpty ? 'The bag is empty. Keep calling words!'
+    : myTurn ? 'Your turn: press Enter to flip'
+    : (flipper ? flipper.name : 'Someone') + ' is about to flip…';
+
+  return html`<div class="game">
+    ${g.over && html`<div class="over" role="status"><b>Game over</b><span>${winnerText(room)}</span></div>`}
+    <main>
+      <section class="tiles" aria-label="Tiles">
+        <div class="bag" aria-hidden="true">
+          ${g.bag.map(([x, y, r]) => html`<div style=${`left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${r}deg)`}></div>`)}
+        </div>
+        <div class="pool">
+          ${g.pool.map((t) => html`<div key=${t.id} class=${t.id === g.lastFlip ? 'new' : ''} style=${`transform:rotate(${t.rot || 0}deg)`}>${t.ch}</div>`)}
+        </div>
+        <p class=${'turn' + (canFlip ? ' mine' : '')}>${turnText}</p>
+        ${bagEmpty && !g.over && html`<button type="button" class="btn ghost" onClick=${() => act('end').catch((e) => setMsg({ ok: false, text: e.message }))}>Nobody can make a word? End it</button>`}
+      </section>
+
+      <section class="claim" aria-labelledby="claim-h">
+        <h2 id="claim-h" class="sr">Call a word</h2>
+        ${click && selNames.length > 0 && html`<p class="stealing"><b>Stealing:</b> ${selNames.join(' + ')}</p>`}
+        <form class="bar" onSubmit=${submit}>
+          <label for="word-input" class="sr">Word</label>
+          <input id="word-input" ref=${inputRef} value=${input} onInput=${(e) => setInput(e.target.value)} autocomplete="off" autocorrect="off"
+            autocapitalize="characters" spellcheck="false" autofocus placeholder=${canFlip ? 'Type a word, or Enter to flip' : 'Type a word…'} />
+          <button type="submit">Claim</button>
+        </form>
+        ${msg && html`<p class=${'msg' + (msg.ok ? ' ok' : '')} role="status">${msg.text}</p>`}
+      </section>
+    </main>
+
+    <section class="table" aria-labelledby="table-h">
+      <h2 id="table-h">Words</h2>
+      <div class="grid">
+        ${ordered.map((p) => {
+          const flipping = p.id === g.flipper && !g.over && !bagEmpty;
+          return html`<section key=${p.id} class=${'player' + (flipping ? ' flipping' : '') + (p.online && !p.left ? '' : ' off')}>
+            <div class="player-head">
+              <div>
+                <h3>${p.name}${p.id === room.me ? ' (you)' : ''}</h3>
+                ${flipping && html`<span class="badge">Flipping</span>`}
+                ${p.left && html`<span class="badge dim">Left</span>`}
+              </div>
+              <span class="score">${score(p)}<small> pts</small></span>
+            </div>
+            <div class="words">
+              ${p.words.map((w) => {
+                const on = selected.includes(w.id);
+                return html`<button type="button" key=${w.id} class=${'word' + (on ? ' on' : '')} disabled=${!click || g.over} aria-pressed=${on ? 'true' : 'false'}
+                  aria-label=${(on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)} onClick=${() => toggle(w.id)}>
+                  <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
+                  <span class="pts">+${w.text.length - 2}</span>
+                </button>`;
+              })}
+            </div>
+          </section>`;
+        })}
+      </div>
+
+      <section class="log" aria-labelledby="log-h">
+        <h2 id="log-h">Play by play</h2>
+        <ol>${g.log.map((e) => html`<li key=${e.id}>${logText(e, room.me)}</li>`)}</ol>
+      </section>
+    </section>
+  </div>`;
+}
+
+render(html`<${App} />`, document.getElementById('app'));

@@ -1,0 +1,6 @@
+node_modules
+state
+.DS_Store
+.env*
+# raw sources for scripts/build_words.py (large; see CLAUDE.md for where to get them)
+data/scowl-pre.txt

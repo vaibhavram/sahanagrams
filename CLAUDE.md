@@ -1,0 +1,83 @@
+# Sahanagrams
+
+A Bananagrams variant invented by Vaibhav and friends, named after their friend Sahana. Goal: a real online multiplayer web app that friends join with a game code or link.
+
+`prototype/game-prototype.dc.html` is a working single-player prototype built on a Claude design canvas. It uses that canvas's component format (`<x-dc>`, `{{holes}}`, `<sc-if>`, `<sc-for>`, `class Component extends DCLogic`), so it will NOT run as a normal web page. Treat it as the spec for look, flow and game logic, and port it to a real app. Almost all of the game logic is in its `<script type="text/x-dc">` block, written as plain JS.
+
+## Rules (all confirmed by Vaibhav)
+
+- Tiles: the standard Bananagrams distribution, 144 tiles: A13 B3 C3 D6 E18 F3 G4 H3 I12 J2 K2 L5 M3 N8 O11 P3 Q2 R9 S6 T9 U6 V3 W3 X2 Y3 Z2.
+- Players take turns flipping one face-down tile into the centre pool.
+- Anyone can claim a word at any time by typing it. Nobody waits for their turn to claim.
+- A word scores its length minus 2. The minimum length is 3 letters (a host setting can raise it).
+- A claimed word moves to the claimer's area. The claimer flips next. Otherwise the flip turn rotates.
+- Stealing: a word can be built from the pool plus one or more WHOLE words already on the table, anyone's including your own. Partial words can't be used.
+  - A steal must add at least one pool tile.
+  - The player taps the word(s) they're stealing before typing. An "automatic" mode is kept as a setting so both can be tested.
+  - A steal can't just inflect the stolen word: no plurals or tenses (COVER → COVERED, SHIRK → SHIRKING, -ER/-EST comparatives).
+  - A steal can't just make a related form: WORK → WORKER, KIND → KINDLY.
+  - Adding letters that make a genuinely different word is fine: COVE → COVER.
+- The game ends when the bag is empty and nobody can make a word. The prototype checks this automatically and also has a manual "End it" button.
+
+## Host settings (more coming after playtesting)
+
+Words allowed (everyday or full list) · shortest word (3/4/5) · block plurals and tenses (on/off) · block related forms (on/off) · steal mode (tap or automatic) · bag (full 144 or half 79) · auto-flip if the flipper stalls (off/10/20/30 s).
+
+## Screens and flow
+
+Home (enter name → start a game, or join with a 4-letter code) → Settings (host only) → Lobby (big code tiles, copy invite, player list, settings summary; host starts the game, guests wait) → Game → back to lobby.
+
+## Game screen layout (Vaibhav iterated carefully on this; keep it)
+
+Top to bottom, one column:
+1. Face-down tiles as a loose, randomly rotated cluster.
+2. Flipped tiles in a row just below, plus a turn pill ("Your turn: press Enter to flip").
+3. A narrow word bar. Pressing Enter with an empty box on your turn flips a tile; there is no separate flip button.
+4. Every player's words, including yours with "(you)", in a grid of cards with words flowing in rows. This area matters most as the game goes on.
+5. A play-by-play log.
+
+Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bottom edge), banana background (#FFF4CC), ink #2A2010, accent #F5C518, Nunito body text. Keep on-screen text minimal; Vaibhav removed status lines and filler copy.
+
+## Word data
+
+- `data/words.json`: `{"fam":[...]}`. Each entry is a space-separated group of lowercase words.
+  - A plain entry or an entry starting with `*` is an inflection family, and its words are valid words. `*` marks common/everyday words.
+  - An entry starting with `~` is a derivation group, used only to block related-form steals. It doesn't add valid words.
+  - Two words are "related" if they share an inflection family (blocked when "plurals/tenses" is on) or a `~` group (blocked when "related forms" is on).
+- `scripts/build_words.py` regenerates the file. Usage: `python3 scripts/build_words.py <scowl-pre.txt> <english-wordnet/src/yaml> <out.json>`.
+  - Word list: English Speller Database (formerly SCOWL), https://github.com/en-wl/wordlist (`data/scowl-pre.txt`), sizes ≤70 plus ENABLE.
+  - Derivations: Open English WordNet, https://github.com/globalwordnet/english-wordnet (`src/yaml`, `derivation` + `pertainym`).
+- Vaibhav wants Merriam-Webster eventually. Options:
+  - MW Collegiate Dictionary API: free for non-commercial use, 1000 queries/day per key, needs a server-side proxy for the key.
+  - NASPA Word List (built on MW's Official Scrabble Players Dictionary): free licence under US$1,000/yr revenue, NASPA membership required.
+
+## The real app
+
+- `server.js`: a dependency-free Node server, set up the same way as Vaibhav's live-trivia app.
+  - It uses `node:http`, Server-Sent Events at `/events?code&token`, and actions at `POST /api/<action>`.
+  - It keeps one in-memory room per 4-letter code, saved to `STATE_DIR`/`RAILWAY_VOLUME_MOUNT_PATH` as `rooms.json`.
+- `lib/rules.js`: the prototype's `claim`/`commit`/`scan`/`related`/`withEndCheck`, ported as pure functions (`resolveClaim`, `commit`, `scan`, `related`, `endCheck`).
+- `public/app.js`: the UI, using vendored Preact + htm with no build step. `public/styles.css` keeps the prototype's look.
+- `test/`: run with `npm test`. The rules tests use the examples above. A server test plays a two-player game over HTTP, including two players claiming the same tiles at once.
+- Prototype pieces that changed:
+  - The bots are gone.
+  - Invites are real links (`/ABCD`).
+  - The host's "Back to lobby" moves everyone. Guests get "Leave" instead, and their words stay on the table.
+  - Joining with an offline player's name takes that seat back.
+  - An offline flipper is skipped after 8 s.
+  - At most 8 players.
+- Hosting: GitHub `vaibhavram/sahanagrams` → Railway (deploys from `main`, with a volume for state) → `sahanagrams.vaibhavramamoorthy.com`.
+- Local tools on Vaibhav's Mac (macOS 12):
+  - Node comes from nvm.
+  - `gh` is at `~/.local/bin/gh`, because Homebrew can't build it here.
+  - `railway` is installed through npm globally.
+
+## Prototype-only pieces (replaced in the real app)
+
+- Bots stand in for other players. They flip on their turns, claim common words and steal. Their speed is a tweak.
+- Friends "joining" the lobby and the guest auto-start are simulated.
+- "Copy invite" copies text with the code, because there's no real URL yet.
+
+## Next steps
+
+Playtest with friends and add the host settings that come out of it. Look at a Merriam-Webster word source (see above).

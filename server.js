@@ -1,0 +1,337 @@
+// Sahanagrams: one Node process, no dependencies. Plain node:http, Server-Sent Events
+// for live state, JSON on disk so games survive a redeploy. Each game code is a room,
+// and this process is the only place a move is checked and applied.
+import http from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import * as R from './lib/rules.js';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT) || 3000;
+const STATE_DIR = process.env.STATE_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(ROOT, 'state');
+const STATE_FILE = path.join(STATE_DIR, 'rooms.json');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const MAX_PLAYERS = 8;
+const ROOM_TTL = 12 * 3600e3;    // rooms nobody has touched for this long are dropped
+const AWAY_PASS = 8000;          // an offline flipper loses the turn after this long
+fs.mkdirSync(STATE_DIR, { recursive: true });
+
+const t0 = Date.now();
+const dict = R.loadDict(path.join(ROOT, 'data', 'words.json'));
+console.log(`Loaded ${dict.words.length} words in ${Date.now() - t0} ms`);
+
+class GameError extends Error {}
+const fail = (msg, status = 400) => { const e = new GameError(msg); e.status = status; throw e; };
+const token = () => crypto.randomBytes(16).toString('hex');
+const pidGen = () => 'p' + crypto.randomBytes(4).toString('hex');
+const CONS = 'BCDFGHJKLMNPRSTVWZ', VOW = 'AEIOU';
+const pick = (s) => s[crypto.randomInt(s.length)];
+const cleanName = (n) => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 16);
+const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z]/g, '');
+
+// ───────────────────────── rooms
+// room = { code, hostId, settings, phase:'lobby'|'game', players:[{id,token,name,words,left,offSince}], game, touched }
+const rooms = new Map();
+try {
+  for (const r of JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))) if (Date.now() - r.touched < ROOM_TTL) rooms.set(r.code, r);
+  console.log(`Restored ${rooms.size} rooms from ${STATE_FILE}`);
+} catch { /* first run */ }
+for (const r of rooms.values()) for (const p of r.players) p.offSince = Date.now(); // nobody is connected yet
+
+let saveTimer = null;
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const tmp = STATE_FILE + '.tmp';
+    try { await fsp.writeFile(tmp, JSON.stringify([...rooms.values()])); await fsp.rename(tmp, STATE_FILE); }
+    catch (e) { console.error('save failed', e); }
+  }, 300);
+}
+
+function makeCode() {
+  for (let i = 0; i < 200; i++) {
+    const c = pick(CONS) + pick(VOW) + pick(CONS) + pick(VOW);
+    if (!rooms.has(c)) return c;
+  }
+  fail('Couldn’t find a free game code. Try again.');
+}
+
+const clients = new Set(); // { res, code, pid }
+const online = (room, pid) => [...clients].some((c) => c.code === room.code && c.pid === pid);
+const active = (room) => room.players.filter((p) => !p.left);
+
+function snapshot(room, pid) {
+  const g = room.game;
+  return {
+    code: room.code,
+    me: pid,
+    hostId: room.hostId,
+    phase: room.phase,
+    settings: room.settings,
+    players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, online: online(room, p.id) })),
+    game: g && {
+      bag: g.bag.map((t) => [t.x, t.y, t.r]), // positions only, never the letters
+      pool: g.pool,
+      flipper: g.flipper,
+      lastFlip: g.lastFlip,
+      over: g.over,
+      endNote: g.endNote,
+      log: g.log,
+    },
+  };
+}
+
+function changed(room) {
+  room.touched = Date.now();
+  for (const c of clients) if (c.code === room.code) c.res.write(`data: ${JSON.stringify(snapshot(room, c.pid))}\n\n`);
+  persist();
+}
+
+function auth(body) {
+  const room = rooms.get(cleanCode(body.code));
+  if (!room) fail('That game doesn’t exist any more.', 404);
+  const me = room.players.find((p) => p.token === body.token && typeof body.token === 'string');
+  if (!me) fail('You’re not in this game. Join again with the code.', 403);
+  return { room, me };
+}
+const needHost = (room, me) => { if (room.hostId !== me.id) fail('Only the host can do that.'); };
+const needGame = (room) => { if (room.phase !== 'game' || !room.game) fail('The game hasn’t started.'); };
+
+// The player after `fromId` in seating order who is still here and connected.
+// Falls back to anyone still in the game if nobody is connected.
+function nextFlipper(room, fromId) {
+  const ps = room.players;
+  const start = Math.max(0, ps.findIndex((p) => p.id === fromId));
+  for (const wantOnline of [true, false]) {
+    for (let k = 1; k <= ps.length; k++) {
+      const p = ps[(start + k) % ps.length];
+      if (!p.left && (!wantOnline || online(room, p.id))) return p.id;
+    }
+  }
+  return fromId;
+}
+
+function doFlip(room, byId) {
+  const g = room.game;
+  R.flip(g);
+  g.flipper = nextFlipper(room, byId);
+  R.endCheck(dict, room.settings, g, room.players);
+}
+
+function hostGone(room) {
+  if (room.players.some((p) => p.id === room.hostId && !p.left)) return;
+  const next = active(room)[0];
+  if (next) room.hostId = next.id;
+}
+
+// ───────────────────────── actions: body → result. Each one ends with changed(room).
+const ACTIONS = {
+  create(b) {
+    const name = cleanName(b.name);
+    if (!name) fail('Pop your name in first.');
+    const code = makeCode();
+    const p = { id: pidGen(), token: token(), name, words: [] };
+    const room = { code, hostId: p.id, settings: R.cleanSettings(b.settings), phase: 'lobby', players: [p], game: null, touched: Date.now() };
+    rooms.set(code, room);
+    changed(room);
+    return { code, token: p.token };
+  },
+
+  join(b) {
+    const name = cleanName(b.name);
+    const code = cleanCode(b.code);
+    if (!name) fail('Pop your name in first.');
+    if (code.length !== 4) fail('Game codes are 4 letters.');
+    const room = rooms.get(code);
+    if (!room) fail('No game with the code ' + code + '. Check it with your host.', 404);
+    // same name as someone who's disconnected: take their seat back (e.g. switched phones)
+    const same = room.players.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (same) {
+      if (online(room, same.id) && !same.left) fail('Someone called ' + same.name + ' is already in this game. Try another name.');
+      same.token = token();
+      same.left = false;
+      same.name = name;
+      hostGone(room);
+      changed(room);
+      return { code, token: same.token };
+    }
+    if (active(room).length >= MAX_PLAYERS) fail('This game is full.');
+    const p = { id: pidGen(), token: token(), name, words: [] };
+    room.players.push(p);
+    changed(room);
+    return { code, token: p.token };
+  },
+
+  // the client asks this when its live stream drops, to tell "seat gone" from a network blip
+  check(b) { auth(b); },
+
+  settings(b) {
+    const { room, me } = auth(b);
+    needHost(room, me);
+    if (room.phase !== 'lobby') fail('Settings can only change in the lobby.');
+    room.settings = R.cleanSettings(b.settings, room.settings);
+    changed(room);
+  },
+
+  start(b) {
+    const { room, me } = auth(b);
+    needHost(room, me);
+    if (room.phase !== 'lobby') fail('The game has already started.');
+    room.players = active(room);
+    if (room.players.length < 2) fail('You need at least one friend to start.');
+    for (const p of room.players) p.words = [];
+    room.game = R.newGame(room.settings);
+    room.game.flipper = room.hostId;
+    room.phase = 'game';
+    changed(room);
+  },
+
+  flip(b) {
+    const { room, me } = auth(b);
+    needGame(room);
+    const g = room.game;
+    if (g.over) fail('The game is over.');
+    if (!g.bag.length) fail('The bag is empty.');
+    if (g.flipper !== me.id) fail('Not your turn to flip. ' + room.players.find((p) => p.id === g.flipper).name + ' is up.');
+    doFlip(room, me.id);
+    changed(room);
+  },
+
+  claim(b) {
+    const { room, me } = auth(b);
+    needGame(room);
+    const selected = Array.isArray(b.selected) ? b.selected.filter((x) => typeof x === 'string').slice(0, 20) : [];
+    let res;
+    try { res = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected); }
+    catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
+    const out = R.commit(room.game, room.players, me.id, res);
+    R.endCheck(dict, room.settings, room.game, room.players);
+    changed(room);
+    return out;
+  },
+
+  end(b) {
+    const { room, me } = auth(b);
+    needGame(room);
+    const g = room.game;
+    if (g.over) return;
+    if (g.bag.length) fail('There are still tiles in the bag.');
+    g.over = true;
+    g.endNote = '';
+    g.log.unshift({ id: 'e' + g.nextWord, t: 'end', pid: me.id, name: me.name });
+    changed(room);
+  },
+
+  lobby(b) {
+    const { room, me } = auth(b);
+    needHost(room, me);
+    room.phase = 'lobby';
+    room.game = null;
+    room.players = active(room);
+    for (const p of room.players) p.words = [];
+    changed(room);
+  },
+
+  leave(b) {
+    const { room, me } = auth(b);
+    if (room.phase === 'lobby') room.players = room.players.filter((p) => p !== me);
+    else me.left = true; // their words stay on the table and can still be stolen
+    if (!active(room).length) { rooms.delete(room.code); persist(); }
+    else {
+      hostGone(room);
+      if (room.game && room.game.flipper === me.id) room.game.flipper = nextFlipper(room, me.id);
+      changed(room);
+    }
+    for (const c of clients) if (c.code === room.code && c.pid === me.id) c.res.end();
+  },
+};
+
+// ───────────────────────── clock: auto-flip, absent flippers, old rooms
+setInterval(() => {
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    if (now - room.touched > ROOM_TTL && !clients.size) { rooms.delete(room.code); persist(); continue; }
+    const g = room.game;
+    if (room.phase !== 'game' || !g || g.over || !g.bag.length) continue;
+    const f = room.players.find((p) => p.id === g.flipper);
+    const auto = room.settings.autoFlip;
+    if (auto && now - g.lastAction > auto * 1000) { doFlip(room, g.flipper); changed(room); continue; }
+    // the flipper has gone: pass the turn on so the game doesn't stall
+    if (!f || f.left || (!online(room, f.id) && now - (f.offSince || 0) > AWAY_PASS && now - g.lastAction > AWAY_PASS)) {
+      const next = nextFlipper(room, g.flipper);
+      if (next !== g.flipper) { g.flipper = next; g.lastAction = now; changed(room); }
+    }
+  }
+}, 1000);
+
+// keeps proxies from closing quiet streams
+setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 25000);
+
+// ───────────────────────── http
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
+
+function send(res, status, body) {
+  const json = typeof body !== 'string';
+  res.writeHead(status, { 'Content-Type': json ? 'application/json' : 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(json ? JSON.stringify(body) : body);
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > 64 * 1024) { reject(new GameError('Too big.')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString() || '{}')); } catch { reject(new GameError('Bad request.')); } });
+    req.on('error', reject);
+  });
+}
+
+async function serveFile(res, file) {
+  try {
+    const data = await fsp.readFile(file);
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(data);
+  } catch { send(res, 404, 'Not found'); }
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  try {
+    if (p === '/events') {
+      const { room, me } = auth({ code: url.searchParams.get('code'), token: url.searchParams.get('token') });
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+      res.write('retry: 1500\n\n');
+      const c = { res, code: room.code, pid: me.id };
+      const wasOnline = online(room, me.id);
+      clients.add(c);
+      if (wasOnline) res.write(`data: ${JSON.stringify(snapshot(room, me.id))}\n\n`); else changed(room);
+      req.on('close', () => {
+        clients.delete(c);
+        const r = rooms.get(c.code);
+        const pl = r && r.players.find((x) => x.id === c.pid);
+        if (pl && !online(r, pl.id)) { pl.offSince = Date.now(); changed(r); }
+      });
+      return;
+    }
+    const m = p.match(/^\/api\/(\w+)$/);
+    if (m && req.method === 'POST') {
+      if (!Object.hasOwn(ACTIONS, m[1])) return send(res, 404, { error: 'Unknown action.' });
+      const out = ACTIONS[m[1]](await readJson(req));
+      return send(res, 200, out || { ok: true });
+    }
+    if (p === '/healthz') return send(res, 200, 'ok');
+    // the page itself, at / and at /ABCD invite links
+    if (p === '/' || /^\/[A-Za-z]{4}\/?$/.test(p)) return serveFile(res, path.join(PUBLIC_DIR, 'index.html'));
+    const file = path.join(PUBLIC_DIR, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
+    if (file.startsWith(PUBLIC_DIR + path.sep)) return serveFile(res, file);
+    send(res, 404, 'Not found');
+  } catch (e) {
+    if (e instanceof GameError) return send(res, e.status || 400, { error: e.message });
+    console.error(e);
+    send(res, 500, { error: 'Something went wrong.' });
+  }
+});
+server.listen(PORT, () => console.log(`Sahanagrams on :${PORT} · state in ${STATE_DIR}`));

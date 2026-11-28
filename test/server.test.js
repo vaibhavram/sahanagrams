@@ -1,0 +1,117 @@
+// Starts the real server and plays through it over HTTP as two players.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 3900 + Math.floor(Math.random() * 90);
+const BASE = `http://localhost:${PORT}`;
+let proc;
+
+test.before(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-'));
+  proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), STATE_DIR: dir, RAILWAY_VOLUME_MOUNT_PATH: '' }, stdio: 'ignore' });
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(BASE + '/healthz')).ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server did not start');
+});
+test.after(() => proc && proc.kill());
+
+const post = async (action, body) => {
+  const r = await fetch(`${BASE}/api/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: r.status, ...(await r.json()) };
+};
+
+// reads the first state message from a player's live stream
+async function state(code, token) {
+  const ctl = new AbortController();
+  const r = await fetch(`${BASE}/events?code=${code}&token=${token}`, { signal: ctl.signal });
+  const reader = r.body.getReader();
+  let buf = '';
+  for (;;) {
+    const { value } = await reader.read();
+    buf += new TextDecoder().decode(value);
+    const m = buf.match(/^data: (.*)$/m);
+    if (m) { ctl.abort(); return JSON.parse(m[1]); }
+  }
+}
+
+test('create, join, play, and a race for the same tiles', async () => {
+  const a = await post('create', { name: 'Vaibhav', settings: { bag: 'half' } });
+  assert.match(a.code, /^[A-Z]{4}$/);
+  assert.equal((await post('start', { code: a.code, token: a.token })).status, 400); // alone
+  const b = await post('join', { name: 'Sahana', code: a.code.toLowerCase() });
+  assert.ok(b.token);
+  assert.equal((await post('join', { name: 'Nobody', code: 'ZZZZ' })).status, 404);
+  assert.equal((await post('start', { code: a.code, token: b.token })).status, 400); // not host
+  assert.equal((await post('start', { code: a.code, token: a.token })).status, 200);
+
+  let s = await state(a.code, a.token);
+  assert.equal(s.phase, 'game');
+  assert.equal(s.game.bag.length, 79);
+  assert.equal(typeof s.game.bag[0][0], 'number'); // positions only
+  assert.equal(s.game.flipper, s.me);
+
+  // only the flipper may flip; turns rotate
+  assert.equal((await post('flip', { code: a.code, token: b.token })).status, 400);
+  const toks = { [s.me]: a.token };
+  const sb = await state(a.code, b.token);
+  toks[sb.me] = b.token;
+  // flip until the pool holds a 3-letter word, then both claim it at once
+  let word = null;
+  for (let i = 0; i < 79 && !word; i++) {
+    s = await state(a.code, a.token);
+    const r = await post('flip', { code: a.code, token: toks[s.game.flipper] });
+    assert.equal(r.status, 200, r.error);
+    s = await state(a.code, a.token);
+    const pool = s.game.pool.map((t) => t.ch).join('');
+    for (const w of ['THE', 'AND', 'TEA', 'EAT', 'ATE', 'NET', 'TEN', 'RAN', 'NOT', 'TON', 'ONE', 'EON', 'TOE', 'SEA', 'RAT', 'TAR', 'ART', 'OAR', 'ERA', 'EAR', 'ARE', 'NOR', 'ION', 'TIN', 'SIT', 'ITS', 'SET']) {
+      const need = {}; for (const c of w) need[c] = (need[c] || 0) + 1;
+      if (Object.keys(need).every((c) => pool.split(c).length - 1 >= need[c])) { word = w; break; }
+    }
+  }
+  assert.ok(word, 'pool never made a word');
+  const before = s.game.pool.length;
+  const [r1, r2] = await Promise.all([
+    post('claim', { code: a.code, token: a.token, word }),
+    post('claim', { code: a.code, token: b.token, word }),
+  ]);
+  const wins = [r1, r2].filter((r) => r.status === 200);
+  // the first claim takes the tiles; the second only succeeds if the pool had a second copy of every letter
+  s = await state(a.code, a.token);
+  const claimed = s.players.flatMap((p) => p.words);
+  assert.equal(claimed.length, wins.length);
+  assert.equal(s.game.pool.length, before - 3 * wins.length);
+  assert.ok(wins.length >= 1);
+  assert.equal(s.game.log.length, wins.length);
+
+  // the server rejects a steal of a word that isn't on the table (steal rules themselves are in rules.test.js)
+  const bad = await post('claim', { code: a.code, token: b.token, word: word + 'S', selected: ['nope'] });
+  assert.equal(bad.status, 400);
+
+  // same name rejoins while the seat is offline → same seat back
+  const again = await post('join', { name: 'sahana', code: a.code });
+  assert.equal(again.status, 200);
+  const s2 = await state(a.code, again.token);
+  assert.equal(s2.me, sb.me);
+  assert.equal((await post('check', { code: a.code, token: b.token })).status, 403); // old token retired
+
+  // host returns everyone to the lobby
+  assert.equal((await post('lobby', { code: a.code, token: a.token })).status, 200);
+  s = await state(a.code, a.token);
+  assert.equal(s.phase, 'lobby');
+  assert.equal(s.game, null);
+});
+
+test('invite links serve the page', async () => {
+  const r = await fetch(BASE + '/ABCD');
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /<div id="app">/);
+  assert.equal((await fetch(BASE + '/../server.js')).status, 404);
+});

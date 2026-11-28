@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sahanagrams</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2A2010}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FFF4CC; color: #2A2010; font-family: Nunito, system-ui, sans-serif; box-sizing: border-box; padding: 28px 20px 56px">
+<div style="max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px">
+
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px">
+<div style="display: flex; flex-direction: column">
+<h1 aria-label="Sahanagrams" style="margin: 0; display: flex; flex-wrap: wrap; gap: 4px">
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(-4deg)">S</span>
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(3deg)">A</span>
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(-2deg)">H</span>
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(4deg)">A</span>
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(-3deg)">N</span>
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(2deg)">A</span>
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(-4deg)">G</span>
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(3deg)">R</span>
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(-2deg)">A</span>
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(4deg)">M</span>
+<span aria-hidden="true" style="width: 38px; height: 42px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 7px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 8px rgba(42,32,16,0.18); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px; color: #1A1A1A; transform: rotate(-3deg)">S</span>
+</h1>
+</div>
+<sc-if value="{{isGame}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+<span style="padding: 8px 14px; border-radius: 999px; background: #FFFFFF; border: 2px solid #EAD9A0; font-weight: 800; font-size: 14px">Game {{gameCode}}</span>
+<button type="button" onClick="{{backToLobby}}" style="min-height: 44px; padding: 0 18px; border-radius: 999px; border: 2px solid #2A2010; background: #FFFFFF; color: #2A2010; font: 700 14px Nunito, sans-serif; cursor: pointer">Back to lobby</button>
+</div>
+</sc-if>
+</header>
+
+<sc-if value="{{isHome}}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="home-h" style="align-self: center; width: 100%; max-width: 440px; box-sizing: border-box; background: #FFFFFF; border: 2px solid #2A2010; border-radius: 22px; box-shadow: 0 6px 0 #2A2010; padding: 28px; display: flex; flex-direction: column; gap: 18px">
+<h2 id="home-h" style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 700; font-size: 28px">Let’s play</h2>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="name-input" style="font-weight: 800; font-size: 15px">Your name</label>
+<input id="name-input" value="{{name}}" onChange="{{onName}}" maxlength="16" autocomplete="nickname" style="min-height: 50px; box-sizing: border-box; padding: 0 16px; border: 2px solid #C9B98C; border-radius: 14px; font: 600 20px Fredoka, sans-serif; color: #2A2010; background: #FFFDF5">
+</div>
+<button type="button" onClick="{{startCreate}}" style="min-height: 52px; border-radius: 999px; border: 0; background: {{accent}}; color: #2A2010; font: 800 17px Nunito, sans-serif; cursor: pointer; box-shadow: 0 4px 0 #2A2010">Start a new game</button>
+<div aria-hidden="true" style="display: flex; align-items: center; gap: 10px; color: #6B5A33; font-size: 14px; font-weight: 700">
+<span style="flex: 1 1 auto; height: 2px; background: #EAD9A0"></span>or join a friend’s<span style="flex: 1 1 auto; height: 2px; background: #EAD9A0"></span>
+</div>
+<form onSubmit="{{onJoin}}" style="display: flex; flex-direction: column; gap: 6px">
+<label for="code-input" style="font-weight: 800; font-size: 15px">Game code</label>
+<div style="display: flex; gap: 8px">
+<input id="code-input" value="{{joinCode}}" onChange="{{onJoinCode}}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex: 1 1 auto; min-width: 0; min-height: 50px; box-sizing: border-box; padding: 0 16px; border: 2px solid #C9B98C; border-radius: 14px; font: 700 22px Fredoka, sans-serif; letter-spacing: 0.3em; text-transform: uppercase; color: #2A2010; background: #FFFDF5">
+<button type="submit" style="flex: 0 0 auto; min-height: 50px; padding: 0 22px; border-radius: 999px; border: 2px solid #2A2010; background: #FFFFFF; color: #2A2010; font: 800 16px Nunito, sans-serif; cursor: pointer">Join</button>
+</div>
+</form>
+<sc-if value="{{hasHomeErr}}" hint-placeholder-val="{{ false }}">
+<p role="status" style="margin: 0; padding: 10px 14px; border-radius: 12px; background: #FDE2DD; color: #8F1B1B; font-weight: 600; font-size: 15px">{{homeErr}}</p>
+</sc-if>
+</section>
+</sc-if>
+
+<sc-if value="{{isCreate}}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="create-h" style="align-self: center; width: 100%; max-width: 640px; box-sizing: border-box; background: #FFFFFF; border: 2px solid #2A2010; border-radius: 22px; box-shadow: 0 6px 0 #2A2010; padding: 28px; display: flex; flex-direction: column; gap: 22px">
+<h2 id="create-h" style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 700; font-size: 28px">Game settings</h2>
+
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px">
+<legend style="padding: 0; margin-bottom: 8px; font-weight: 800; font-size: 16px">Words allowed</legend>
+<sc-for list="{{wordOpts}}" as="o" hint-placeholder-count="2">
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; border: 2px solid {{o.ring}}; background: {{o.bg}}; cursor: pointer">
+<input type="radio" name="{{o.group}}" checked="{{o.checked}}" onChange="{{o.pick}}" style="margin: 3px 0 0; width: 18px; height: 18px; accent-color: #2A2010">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 800">{{o.label}}</span><span style="font-size: 14px; color: #6B5A33">{{o.desc}}</span></span>
+</label>
+</sc-for>
+</fieldset>
+
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px">
+<legend style="padding: 0; margin-bottom: 8px; font-weight: 800; font-size: 16px">Shortest word</legend>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{lenOpts}}" as="o" hint-placeholder-count="3">
+<label style="display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid {{o.ring}}; background: {{o.bg}}; cursor: pointer; font-weight: 800">
+<input type="radio" name="{{o.group}}" checked="{{o.checked}}" onChange="{{o.pick}}" style="margin: 0; width: 18px; height: 18px; accent-color: #2A2010">{{o.label}}
+</label>
+</sc-for>
+</div>
+</fieldset>
+
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px">
+<legend style="padding: 0; margin-bottom: 8px; font-weight: 800; font-size: 16px">Stealing</legend>
+<label style="display: flex; gap: 10px; align-items: flex-start; cursor: pointer">
+<input type="checkbox" checked="{{set.blockInfl}}" onChange="{{toggleInfl}}" style="margin: 3px 0 0; width: 18px; height: 18px; accent-color: #2A2010">
+<span><span style="font-weight: 800">No plurals or tenses</span> <span style="color: #6B5A33">COVER → COVERED, SHIRK → SHIRKING</span></span>
+</label>
+<label style="display: flex; gap: 10px; align-items: flex-start; cursor: pointer">
+<input type="checkbox" checked="{{set.blockRelated}}" onChange="{{toggleRelated}}" style="margin: 3px 0 0; width: 18px; height: 18px; accent-color: #2A2010">
+<span><span style="font-weight: 800">No related forms</span> <span style="color: #6B5A33">WORK → WORKER, KIND → KINDLY</span></span>
+</label>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px">
+<sc-for list="{{stealOpts}}" as="o" hint-placeholder-count="2">
+<label style="display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid {{o.ring}}; background: {{o.bg}}; cursor: pointer; font-weight: 700">
+<input type="radio" name="{{o.group}}" checked="{{o.checked}}" onChange="{{o.pick}}" style="margin: 0; width: 18px; height: 18px; accent-color: #2A2010">{{o.label}}
+</label>
+</sc-for>
+</div>
+</fieldset>
+
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px">
+<legend style="padding: 0; margin-bottom: 8px; font-weight: 800; font-size: 16px">Bag</legend>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{bagOpts}}" as="o" hint-placeholder-count="2">
+<label style="display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid {{o.ring}}; background: {{o.bg}}; cursor: pointer; font-weight: 700">
+<input type="radio" name="{{o.group}}" checked="{{o.checked}}" onChange="{{o.pick}}" style="margin: 0; width: 18px; height: 18px; accent-color: #2A2010">{{o.label}}
+</label>
+</sc-for>
+</div>
+</fieldset>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="autoflip" style="font-weight: 800; font-size: 16px">If the flipper stalls, flip for them after</label>
+<select id="autoflip" value="{{autoFlipVal}}" onChange="{{setAutoFlip}}" style="align-self: flex-start; min-height: 44px; padding: 0 14px; border: 2px solid #C9B98C; border-radius: 12px; font: 700 15px Nunito, sans-serif; color: #2A2010; background: #FFFDF5">
+<option value="0">Never</option>
+<option value="10">10 seconds</option>
+<option value="20">20 seconds</option>
+<option value="30">30 seconds</option>
+</select>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end">
+<button type="button" onClick="{{cancelCreate}}" style="min-height: 50px; padding: 0 20px; border-radius: 999px; border: 2px solid #2A2010; background: #FFFFFF; color: #2A2010; font: 800 16px Nunito, sans-serif; cursor: pointer">Back</button>
+<button type="button" onClick="{{confirmCreate}}" style="min-height: 50px; padding: 0 26px; border-radius: 999px; border: 0; background: {{accent}}; color: #2A2010; font: 800 16px Nunito, sans-serif; cursor: pointer; box-shadow: 0 4px 0 #2A2010">{{createLabel}}</button>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{isLobby}}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="lobby-h" style="align-self: center; width: 100%; max-width: 640px; box-sizing: border-box; background: #FFFFFF; border: 2px solid #2A2010; border-radius: 22px; box-shadow: 0 6px 0 #2A2010; padding: 28px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
+<h2 id="lobby-h" style="margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #6B5A33">Game code</h2>
+<div aria-label="{{code}}" style="display: flex; gap: 8px">
+<sc-for list="{{codeLetters}}" as="c" hint-placeholder-count="4">
+<span aria-hidden="true" style="width: 60px; height: 66px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 10px; box-shadow: 0 0 0 1px #D9CBA6, 0 5px 0 #D9CBA6, 0 8px 12px rgba(42,32,16,0.2); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 38px; color: #1A1A1A; transform: rotate({{c.rot}}deg)">{{c.ch}}</span>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: center">
+<button type="button" onClick="{{copyInvite}}" style="min-height: 44px; padding: 0 18px; border-radius: 999px; border: 2px solid #2A2010; background: #FFFFFF; color: #2A2010; font: 800 15px Nunito, sans-serif; cursor: pointer">{{copyLabel}}</button>
+</div>
+<sc-if value="{{copyFailed}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: 14px; user-select: all; padding: 8px 12px; border-radius: 10px; background: #FFF4CC">{{inviteText}}</p>
+</sc-if>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h3 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 700; font-size: 20px">Players · {{lobbyCount}}</h3>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{lobbyPeople}}" as="m" hint-placeholder-count="2">
+<li style="display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: {{m.bg}}; border: 2px solid #EAD9A0; font-weight: 800">{{m.name}}<sc-if value="{{m.host}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #2A2010; color: #FFF4CC">Host</span></sc-if></li>
+</sc-for>
+</ul>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h3 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 700; font-size: 20px">Settings</h3>
+<ul style="margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 4px; font-size: 15px">
+<sc-for list="{{settingLines}}" as="l" hint-placeholder-count="5">
+<li>{{l.text}}</li>
+</sc-for>
+</ul>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; align-items: center">
+<button type="button" onClick="{{leave}}" style="min-height: 50px; padding: 0 20px; border-radius: 999px; border: 2px solid #2A2010; background: #FFFFFF; color: #2A2010; font: 800 16px Nunito, sans-serif; cursor: pointer">Leave</button>
+<sc-if value="{{isHost}}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{editSettings}}" style="min-height: 50px; padding: 0 20px; border-radius: 999px; border: 2px solid #2A2010; background: #FFFFFF; color: #2A2010; font: 800 16px Nunito, sans-serif; cursor: pointer">Edit settings</button>
+<button type="button" onClick="{{startGame}}" disabled="{{cantStart}}" style="min-height: 50px; padding: 0 26px; border-radius: 999px; border: 0; background: {{startBg}}; color: #2A2010; font: 800 16px Nunito, sans-serif; cursor: pointer; box-shadow: 0 4px 0 #2A2010">Start game</button>
+</sc-if>
+<sc-if value="{{isGuest}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-weight: 700; color: #6B5A33">Waiting for {{hostName}} to start…</p>
+</sc-if>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{isGame}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 24px">
+<sc-if value="{{over}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="background: #2A2010; color: #FFF4CC; border-radius: 18px; padding: 18px 22px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline">
+<span style="font-family: Fredoka, sans-serif; font-weight: 700; font-size: 26px">Game over</span>
+<span style="font-size: 16px">{{winnerText}}</span>
+</div>
+</sc-if>
+
+<main style="display: flex; flex-direction: column; align-items: center; gap: 18px">
+
+<section aria-label="Tiles" style="width: 100%; max-width: 760px; display: flex; flex-direction: column; align-items: center; gap: 14px">
+<div aria-hidden="true" style="position: relative; width: 100%; max-width: 560px; height: 170px">
+<sc-for list="{{bagTiles}}" as="b" hint-placeholder-count="144">
+<div style="position: absolute; left: {{b.left}}; top: {{b.top}}; width: 20px; height: 22px; border-radius: 4px; background: #F1E6C8; box-shadow: 0 0 0 1px #D9CBA6, 0 2px 0 #CDBD93, 0 3px 5px rgba(42,32,16,0.25); transform: translate(-50%, -50%) rotate({{b.rot}}deg)"></div>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-height: 56px">
+<sc-for list="{{pool}}" as="t" hint-placeholder-count="0">
+<div style="width: 48px; height: 52px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 8px; box-shadow: 0 4px 0 {{t.edge}}, 0 6px 10px rgba(42,32,16,0.25); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 28px; color: #1A1A1A; transform: rotate({{t.rot}}deg)">{{t.ch}}</div>
+</sc-for>
+</div>
+<p style="margin: 0; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; background: {{hintBg}}; color: {{hintInk}}">{{flipHint}}</p>
+<sc-if value="{{showEnd}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{endGame}}" style="min-height: 40px; padding: 0 16px; border-radius: 999px; border: 2px solid #2A2010; background: transparent; color: #2A2010; font: 700 13px Nunito, sans-serif; cursor: pointer">Nobody can make a word? End it</button>
+</sc-if>
+</section>
+
+<section aria-labelledby="claim-h" style="width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 10px">
+<h2 id="claim-h" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); margin: 0">Call a word</h2>
+<sc-if value="{{stealing}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: 14px; text-align: center"><span style="font-weight: 800">{{stealLabel}}</span> {{stealText}}</p>
+</sc-if>
+<form onSubmit="{{onSubmit}}" style="display: flex; gap: 8px; background: #FFFFFF; padding: 6px; border-radius: 999px; border: 2px solid #2A2010; box-shadow: 0 4px 0 #2A2010">
+<label for="word-input" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Word</label>
+<input id="word-input" value="{{input}}" onChange="{{onInput}}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="{{placeholder}}" style="flex: 1 1 auto; min-width: 0; min-height: 46px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 999px; outline-offset: 2px; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 22px; letter-spacing: 0.08em; text-transform: uppercase; color: #2A2010; background: transparent">
+<button type="submit" style="flex: 0 0 auto; min-height: 46px; padding: 0 22px; border-radius: 999px; border: 0; background: {{accent}}; color: #2A2010; font: 800 16px Nunito, sans-serif; cursor: pointer">Claim</button>
+</form>
+<sc-if value="{{hasMsg}}" hint-placeholder-val="{{ false }}">
+<p role="status" style="margin: 0; padding: 10px 14px; border-radius: 12px; font-size: 15px; font-weight: 600; text-align: center; background: {{msgBg}}; color: {{msgInk}}">{{msgText}}</p>
+</sc-if>
+</section>
+
+</main>
+
+<section aria-labelledby="table-h" style="display: flex; flex-direction: column; gap: 16px">
+<h2 id="table-h" style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 700; font-size: 24px">Words</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start">
+<sc-for list="{{everyone}}" as="p" hint-placeholder-count="4">
+<section style="background: #FFFFFF; border: 2px solid {{p.ring}}; border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 4px 0 {{p.shadow}}">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+<h3 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 700; font-size: 22px">{{p.name}}</h3>
+<sc-if value="{{p.isFlipper}}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: {{accent}}; color: #2A2010">Flipping</span>
+</sc-if>
+</div>
+<span style="font-family: Fredoka, sans-serif; font-weight: 700; font-size: 26px">{{p.score}}<span style="font-size: 14px; font-weight: 600; color: #6B5A33"> pts</span></span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px">
+<sc-for list="{{p.words}}" as="w" hint-placeholder-count="0">
+<button type="button" onClick="{{w.toggle}}" disabled="{{w.locked}}" aria-pressed="{{w.pressed}}" aria-label="{{w.label}}" style="display: flex; align-items: center; gap: 8px; padding: 6px 10px 9px 6px; border-radius: 12px; border: 2px solid {{w.ring}}; background: {{w.bg}}; cursor: pointer; font: inherit; color: inherit">
+<span style="display: flex; flex-wrap: wrap; gap: 4px">
+<sc-for list="{{w.letters}}" as="l" hint-placeholder-count="5">
+<span style="width: 36px; height: 40px; display: flex; align-items: center; justify-content: center; background: #FBF5E6; border-radius: 6px; box-shadow: 0 3px 0 #D9CBA6, 0 5px 6px rgba(42,32,16,0.15); font-family: Fredoka, sans-serif; font-weight: 700; font-size: 22px; color: #1A1A1A">{{l.ch}}</span>
+</sc-for>
+</span>
+<span style="font-size: 13px; font-weight: 800; color: #6B5A33">{{w.points}}</span>
+</button>
+</sc-for>
+</div>
+</section>
+</sc-for>
+</div>
+
+<section aria-labelledby="log-h" style="display: flex; flex-direction: column; gap: 8px; padding: 4px 2px">
+<h2 id="log-h" style="margin: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #6B5A33">Play by play</h2>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{log}}" as="e" hint-placeholder-count="0">
+<li style="font-size: 14px; line-height: 1.4; padding: 8px 12px; border-radius: 10px; background: {{e.bg}}; font-weight: {{e.weight}}">{{e.text}}</li>
+</sc-for>
+</ol>
+</section>
+</section>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"botSpeed":{"editor":"enum","default":"Normal","options":["Off","Relaxed","Normal","Quick"]},"accent":{"editor":"color","default":"#F5C518","options":["#F5C518","#FFB347","#8FD694","#F7A1C4"]},"$preview":{"width":1280,"height":1200}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.dict = null;
+    this.state = Object.assign(this.emptyGame(), {
+      dictStatus: 'loading',
+      screen: 'home', name: '', joinCode: '', homeErr: '',
+      role: 'host', code: '', lobby: [], pending: [], autoStartAt: 0, copied: '',
+      editing: false,
+      settings: this.defaultSettings()
+    });
+  }
+
+  defaultSettings() {
+    return { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, stealMode: 'click', bag: 'full', autoFlip: 0 };
+  }
+
+  componentDidMount() {
+    fetch('/_blob/25a90659ef882f6b2f6063038bb5fcba')
+      .then((r) => r.json())
+      .then((d) => { this.buildDict(d.fam); this.setState({ dictStatus: 'ready', lastAction: Date.now() }); })
+      .catch(() => this.setState({ dictStatus: 'failed' }));
+    this.timer = setInterval(() => this.tick(), 700);
+  }
+
+  componentWillUnmount() {
+    clearInterval(this.timer);
+  }
+
+  buildDict(fam) {
+    const map = new Map();
+    const valid = new Map();
+    const words = [];
+    const common = [];
+    const famType = new Uint8Array(fam.length);
+    fam.forEach((raw, i) => {
+      const p = raw[0];
+      const rel = p === '~';
+      const isCommon = p === '*';
+      famType[i] = rel ? 1 : 0;
+      const line = (rel || isCommon) ? raw.slice(1) : raw;
+      line.split(' ').forEach((w) => {
+        const W = w.toUpperCase();
+        let a = map.get(W);
+        if (!a) { a = []; map.set(W, a); }
+        a.push(i);
+        if (!rel) {
+          let j = valid.get(W);
+          if (j === undefined) { j = words.length; valid.set(W, j); words.push(W); common.push(0); }
+          if (isCommon) common[j] = 1;
+        }
+      });
+    });
+    const counts = new Uint8Array(words.length * 26);
+    words.forEach((w, j) => {
+      for (let k = 0; k < w.length; k++) counts[j * 26 + w.charCodeAt(k) - 65]++;
+    });
+    this.dict = { map: map, valid: valid, words: words, counts: counts, common: Uint8Array.from(common), famType: famType };
+  }
+
+  botRate() {
+    const r = { Off: 0, Relaxed: 0.03, Normal: 0.07, Quick: 0.16 };
+    const v = r[this.props.botSpeed ?? 'Normal'];
+    return v === undefined ? 0.07 : v;
+  }
+
+  distribution(bag) {
+    const full = { A:13,B:3,C:3,D:6,E:18,F:3,G:4,H:3,I:12,J:2,K:2,L:5,M:3,N:8,O:11,P:3,Q:2,R:9,S:6,T:9,U:6,V:3,W:3,X:2,Y:3,Z:2 };
+    if (bag !== 'half') return full;
+    const half = {};
+    Object.keys(full).forEach((k) => { half[k] = Math.max(1, Math.round(full[k] / 2)); });
+    return half;
+  }
+
+  bagSize(bag) {
+    const d = this.distribution(bag);
+    return Object.values(d).reduce((a, b) => a + b, 0);
+  }
+
+  emptyGame() {
+    return {
+      bag: [], pool: [], players: [], flipper: 0, input: '', msg: null, log: [], over: false, endNote: '',
+      nextWord: 1, lastFlip: null, selected: {}, lastAction: Date.now()
+    };
+  }
+
+  freshGame(names, settings) {
+    const dist = this.distribution(settings.bag);
+    const shuffle = (arr) => {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+      }
+      return arr;
+    };
+    const bag = [];
+    let id = 0;
+    Object.keys(dist).forEach((ch) => {
+      for (let i = 0; i < dist[ch]; i++) bag.push({ id: 't' + (id++), ch: ch });
+    });
+    shuffle(bag);
+    const slots = [];
+    const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+    for (let i = 0; i < bag.length; i++) {
+      let best = null;
+      for (let tries = 0; tries < 10; tries++) {
+        const c = { x: Math.max(4, Math.min(96, 50 + gauss() * 17)), y: Math.max(8, Math.min(92, 50 + gauss() * 19)) };
+        let near = Infinity;
+        for (const o of slots) { const d = Math.hypot((o.x - c.x) * 5.6, (o.y - c.y) * 1.7); if (d < near) near = d; }
+        if (!best || near > best.near) best = Object.assign(c, { near: near });
+        if (near > 13) break;
+      }
+      best.r = Math.round(Math.random() * 360);
+      slots.push(best);
+    }
+    bag.forEach((t, i) => { t.x = slots[i].x.toFixed(2); t.y = slots[i].y.toFixed(2); t.r = slots[i].r; });
+    return Object.assign(this.emptyGame(), {
+      bag: bag,
+      players: names.map((name, i) => ({ id: i, name: name, words: [] })),
+      flipper: 0
+    });
+  }
+
+  makeCode() {
+    const cons = 'BCDFGHJKLMNPRSTVWZ', vow = 'AEIOU';
+    const pick = (s) => s[Math.floor(Math.random() * s.length)];
+    return pick(cons) + pick(vow) + pick(cons) + pick(vow);
+  }
+
+  friendNames(exclude) {
+    const pool = ['Sahana', 'Priya', 'Dev', 'Maya', 'Arjun'];
+    return pool.filter((n) => n.toLowerCase() !== exclude.toLowerCase());
+  }
+
+  myName() {
+    return (this.state.name || '').trim();
+  }
+
+  // ---------- lobby flow ----------
+  startCreate() {
+    if (!this.myName()) return this.setState({ homeErr: 'Pop your name in first.' });
+    this.setState({ screen: 'create', editing: false, homeErr: '', settings: this.defaultSettings() });
+  }
+
+  confirmCreate() {
+    const s = this.state;
+    if (s.editing) { this.setState({ screen: 'lobby', editing: false }); return; }
+    const now = Date.now();
+    const friends = this.friendNames(this.myName()).slice(0, 3);
+    this.setState({
+      screen: 'lobby', role: 'host', code: this.makeCode(), copied: '',
+      lobby: [{ name: this.myName(), host: true, me: true }],
+      pending: friends.map((n, i) => ({ name: n, at: now + 1500 + i * 2200 })),
+      autoStartAt: 0
+    });
+  }
+
+  join() {
+    const code = (this.state.joinCode || '').toUpperCase().replace(/[^A-Z]/g, '');
+    if (!this.myName()) return this.setState({ homeErr: 'Pop your name in first.' });
+    if (code.length !== 4) return this.setState({ homeErr: 'Game codes are 4 letters.' });
+    const now = Date.now();
+    const f = this.friendNames(this.myName());
+    this.setState({
+      screen: 'lobby', role: 'guest', code: code, homeErr: '', copied: '',
+      settings: this.defaultSettings(),
+      lobby: [{ name: f[0], host: true }, { name: f[2], host: false }, { name: this.myName(), host: false, me: true }],
+      pending: [{ name: f[1], at: now + 2000 }],
+      autoStartAt: now + 6500
+    });
+  }
+
+  startGame() {
+    const s = this.state;
+    const me = s.lobby.find((m) => m.me);
+    const others = s.lobby.filter((m) => !m.me);
+    const names = [me ? me.name : this.myName()].concat(others.map((m) => m.name));
+    this.setState(Object.assign(this.freshGame(names, s.settings), { screen: 'game', pending: [], autoStartAt: 0 }));
+  }
+
+  copyInvite() {
+    const text = this.inviteText();
+    try {
+      navigator.clipboard.writeText(text).then(
+        () => this.setState({ copied: 'yes' }),
+        () => this.setState({ copied: 'fail' })
+      );
+    } catch (e) {
+      this.setState({ copied: 'fail' });
+    }
+  }
+
+  inviteText() {
+    return 'Come play Sahanagrams with me! Game code: ' + this.state.code;
+  }
+
+  // ---------- word rules ----------
+  tally(str) {
+    const m = {};
+    for (const c of str) m[c] = (m[c] || 0) + 1;
+    return m;
+  }
+
+  fits(small, big) {
+    return Object.keys(small).every((c) => small[c] <= (big[c] || 0));
+  }
+
+  total(rem) {
+    return Object.values(rem).reduce((a, b) => a + b, 0);
+  }
+
+  isWord(word) {
+    const d = this.dict;
+    if (!d) return true;
+    const j = d.valid.get(word);
+    if (j === undefined) return false;
+    return this.state.settings.wordList === 'full' || d.common[j] === 1;
+  }
+
+  related(a, b) {
+    const d = this.dict;
+    if (!d) return false;
+    const set = this.state.settings;
+    const fa = d.map.get(a), fb = d.map.get(b);
+    if (!fa || !fb) return false;
+    return fa.some((x) => {
+      if (fb.indexOf(x) < 0) return false;
+      return d.famType[x] === 1 ? set.blockRelated : set.blockInfl;
+    });
+  }
+
+  scan(s, opts) {
+    const d = this.dict;
+    if (!d || !s.pool.length) return [];
+    const minLen = s.settings ? s.settings.minLen : this.state.settings.minLen;
+    const everyday = this.state.settings.wordList !== 'full';
+    const p = new Array(26).fill(0);
+    s.pool.forEach((t) => { p[t.ch.charCodeAt(0) - 65]++; });
+    const table = [];
+    s.players.forEach((pl) => pl.words.forEach((w) => {
+      const c = new Array(26).fill(0);
+      for (const ch of w.text) c[ch.charCodeAt(0) - 65]++;
+      table.push({ pid: pl.id, w: w, c: c, t: this.tally(w.text) });
+    }));
+    const n = d.words.length;
+    const start = opts.random ? Math.floor(Math.random() * n) : 0;
+    const moves = [];
+    for (let q = 0; q < n; q++) {
+      const j = (start + q) % n;
+      if ((opts.commonOnly || everyday) && !d.common[j]) continue;
+      const word = d.words[j];
+      if (word.length < minLen) continue;
+      const base = j * 26;
+      let poolOnly = true;
+      for (let c = 0; c < 26; c++) { if (d.counts[base + c] > p[c]) { poolOnly = false; break; } }
+      if (poolOnly) {
+        moves.push({ word: word, chosen: [], rem: this.tally(word) });
+      } else {
+        for (const t of table) {
+          if (word.length <= t.w.text.length) continue;
+          let ok = true;
+          for (let c = 0; c < 26; c++) {
+            const diff = d.counts[base + c] - t.c[c];
+            if (diff < 0 || diff > p[c]) { ok = false; break; }
+          }
+          if (ok && !this.related(word, t.w.text)) {
+            const rem = {};
+            for (let c = 0; c < 26; c++) {
+              const diff = d.counts[base + c] - t.c[c];
+              if (diff > 0) rem[String.fromCharCode(65 + c)] = diff;
+            }
+            moves.push({ word: word, chosen: [t], rem: rem });
+            break;
+          }
+        }
+      }
+      if (moves.length >= opts.limit) break;
+    }
+    return moves;
+  }
+
+  withEndCheck(next) {
+    if (!next.bag.length && !next.over && this.dict && !this.scan(next, { limit: 1 }).length) {
+      next.over = true;
+      next.endNote = 'The bag is empty and no word can be made from what’s left.';
+    }
+    return next;
+  }
+
+  // ---------- clock ----------
+  tick() {
+    const s = this.state;
+    const now = Date.now();
+    if (s.screen === 'lobby') {
+      if (s.pending.length && now >= s.pending[0].at) {
+        this.setState({ lobby: s.lobby.concat([{ name: s.pending[0].name, host: false }]), pending: s.pending.slice(1) });
+        return;
+      }
+      if (s.role === 'guest' && s.autoStartAt && now >= s.autoStartAt) this.startGame();
+      return;
+    }
+    if (s.screen !== 'game' || s.over) return;
+    const auto = s.settings.autoFlip;
+    if (s.bag.length && now - s.lastAction > (s.flipper === 0 ? (auto ? auto * 1000 : Infinity) : 2200)) {
+      this.flip();
+      return;
+    }
+    if (s.dictStatus !== 'ready' || !s.pool.length || now - s.lastAction < 1200) return;
+    const rate = this.botRate();
+    if (!rate) return;
+    for (let b = 1; b < s.players.length; b++) {
+      if (Math.random() < rate) {
+        const moves = this.scan(s, { commonOnly: true, limit: 25, random: true });
+        if (moves.length) {
+          moves.sort((x, y) => y.word.length - x.word.length);
+          const pick = moves[Math.floor(Math.random() * Math.min(4, moves.length))];
+          this.commit(s, b, pick.word, pick.chosen, pick.rem);
+        }
+        return;
+      }
+    }
+  }
+
+  // ---------- play ----------
+  flip() {
+    const s = this.state;
+    if (!s.bag.length || s.over) return;
+    const t = Object.assign({}, s.bag[0], { rot: Math.round((Math.random() - 0.5) * 12) });
+    const next = Object.assign({}, s, {
+      bag: s.bag.slice(1),
+      pool: s.pool.concat([t]),
+      flipper: (s.flipper + 1) % s.players.length,
+      lastFlip: t.id,
+      lastAction: Date.now()
+    });
+    this.setState(this.withEndCheck(next));
+  }
+
+  fail(text) {
+    this.setState({ msg: { ok: false, text: text } });
+  }
+
+  claim() {
+    const s = this.state;
+    if (s.over) return;
+    const set = s.settings;
+    const word = (s.input || '').toUpperCase().replace(/[^A-Z]/g, '');
+    if (!word.length) {
+      if (s.flipper === 0 && s.bag.length) { this.setState({ msg: null, input: '' }); this.flip(); return; }
+      if (s.bag.length) return this.fail('Not your turn to flip. ' + s.players[s.flipper].name + ' is up.');
+      return;
+    }
+    if (word.length < set.minLen) return this.fail('Words need at least ' + set.minLen + ' letters in this game.');
+    if (!this.isWord(word)) return this.fail(word + (set.wordList === 'full' ? ' isn’t in the word list.' : ' isn’t on the everyday word list for this game.'));
+
+    const need = this.tally(word);
+    const poolT = this.tally(s.pool.map((t) => t.ch).join(''));
+    const tableWords = [];
+    s.players.forEach((p) => p.words.forEach((w) => tableWords.push({ pid: p.id, w: w, t: this.tally(w.text) })));
+
+    let chosen = [];
+    let rem = need;
+
+    if (set.stealMode === 'click') {
+      chosen = tableWords.filter((c) => s.selected[c.w.id]);
+      rem = Object.assign({}, need);
+      for (const c of chosen) {
+        for (const k of Object.keys(c.t)) {
+          rem[k] = (rem[k] || 0) - c.t[k];
+          if (rem[k] < 0) return this.fail(word + ' doesn’t use every letter of ' + c.w.text + '. Steals take the whole word.');
+        }
+      }
+      if (chosen.length && this.total(rem) === 0) return this.fail('A steal has to add at least one tile from the middle.');
+      if (!this.fits(rem, poolT)) {
+        const missing = [];
+        Object.keys(rem).forEach((k) => { const n = rem[k] - (poolT[k] || 0); for (let i = 0; i < n; i++) missing.push(k); });
+        return this.fail('The middle is missing ' + missing.join(', ') + ' for ' + word + (chosen.length ? '.' : '. Stealing? Tap the word first.'));
+      }
+      const bad = chosen.find((c) => this.related(word, c.w.text));
+      if (bad) return this.fail(word + ' is just another form of ' + bad.w.text + '. A steal has to make a genuinely new word.');
+    } else {
+      let best = null;
+      if (this.fits(need, poolT)) {
+        best = { chosen: [], rem: need };
+      } else {
+        const list = tableWords.filter((c) => this.fits(c.t, need) && !this.related(word, c.w.text)).slice(0, 18);
+        const dfs = (i, r, ch) => {
+          if (i === list.length) {
+            const left = this.total(r);
+            if (ch.length && left > 0 && this.fits(r, poolT)) {
+              const stolen = word.length - left;
+              if (!best || stolen > best.stolen) best = { chosen: ch.slice(), rem: r, stolen: stolen };
+            }
+            return;
+          }
+          const c = list[i];
+          if (this.fits(c.t, r)) {
+            const r2 = Object.assign({}, r);
+            Object.keys(c.t).forEach((k) => { r2[k] -= c.t[k]; });
+            ch.push(c); dfs(i + 1, r2, ch); ch.pop();
+          }
+          dfs(i + 1, r, ch);
+        };
+        dfs(0, need, []);
+      }
+      if (!best) return this.fail('Can’t make ' + word + ' from the middle, even with whole words from the table.');
+      chosen = best.chosen;
+      rem = best.rem;
+    }
+    this.commit(s, 0, word, chosen, rem);
+  }
+
+  commit(s, ci, word, chosen, rem) {
+    const r = Object.assign({}, rem);
+    const take = {};
+    s.pool.forEach((t) => { if (r[t.ch] > 0) { r[t.ch]--; take[t.id] = true; } });
+    const stolenIds = {};
+    chosen.forEach((c) => { stolenIds[c.w.id] = true; });
+
+    const name = ci === 0 ? 'You' : s.players[ci].name;
+    const players = s.players.map((p) => Object.assign({}, p, { words: p.words.filter((w) => !stolenIds[w.id]) }));
+    players[ci] = Object.assign({}, players[ci], { words: players[ci].words.concat([{ id: 'w' + s.nextWord, text: word }]) });
+    const pts = word.length - 2;
+
+    let text;
+    if (chosen.length) {
+      const parts = chosen.map((c) => {
+        if (c.pid === ci) return (ci === 0 ? 'your own ' : 'their own ') + c.w.text;
+        if (c.pid === 0) return 'your ' + c.w.text;
+        return s.players[c.pid].name + '’s ' + c.w.text;
+      });
+      text = name + (ci === 0 ? ' turned ' : ' stole ') + parts.join(' + ') + (ci === 0 ? ' into ' : ' to make ') + word;
+    } else {
+      text = name + ' grabbed ' + word + ' from the middle';
+    }
+
+    const selected = Object.assign({}, s.selected);
+    Object.keys(stolenIds).forEach((k) => { delete selected[k]; });
+
+    const next = Object.assign({}, s, {
+      players: players,
+      pool: s.pool.filter((t) => !take[t.id]),
+      flipper: ci,
+      input: ci === 0 ? '' : s.input,
+      selected: ci === 0 ? {} : selected,
+      nextWord: s.nextWord + 1,
+      lastAction: Date.now(),
+      log: [{ id: 'l' + s.nextWord, text: text + ' (+' + pts + ')' }].concat(s.log).slice(0, 30),
+      msg: ci === 0 ? { ok: true, text: word + '! +' + pts + '. You flip next.' } : s.msg
+    });
+    this.setState(this.withEndCheck(next));
+  }
+
+  // ---------- view ----------
+  renderVals() {
+    const s = this.state;
+    const set = s.settings;
+    const accent = this.props.accent ?? '#F5C518';
+    const click = set.stealMode === 'click';
+    const scores = s.players.map((p) => p.words.reduce((a, w) => a + w.text.length - 2, 0));
+    const selectedNames = [];
+
+    const setSetting = (patch) => this.setState((st) => ({ settings: Object.assign({}, st.settings, patch) }));
+    const opt = (group, value, current, label, desc, patch) => ({
+      group: group, label: label, desc: desc || '', checked: value === current,
+      ring: value === current ? '#2A2010' : '#EAD9A0',
+      bg: value === current ? '#FFF4CC' : '#FFFFFF',
+      pick: () => setSetting(patch)
+    });
+
+    const wordView = (w, p) => {
+      const on = !!s.selected[w.id];
+      if (on) selectedNames.push(p.id === 0 ? 'your ' + w.text : p.name + '’s ' + w.text);
+      return {
+        id: w.id,
+        points: '+' + (w.text.length - 2),
+        pressed: on ? 'true' : 'false',
+        locked: !click || s.over,
+        ring: on ? '#2A2010' : 'transparent',
+        bg: on ? '#FFE88A' : 'transparent',
+        label: (on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === 0 ? ' (yours)' : ' from ' + p.name),
+        toggle: () => this.setState((st) => {
+          const nextSel = Object.assign({}, st.selected);
+          if (nextSel[w.id]) delete nextSel[w.id]; else nextSel[w.id] = true;
+          return { selected: nextSel, msg: null };
+        }),
+        letters: w.text.split('').map((ch, k) => ({ k: w.id + '-' + k, ch: ch }))
+      };
+    };
+
+    const views = s.players.map((p, i) => {
+      const flipper = i === s.flipper && !s.over && s.bag.length > 0;
+      return {
+        id: p.id,
+        name: i === 0 ? p.name + ' (you)' : p.name,
+        score: scores[i],
+        isFlipper: flipper,
+        ring: flipper ? accent : '#EAD9A0',
+        shadow: flipper ? accent : '#EAD9A0',
+        words: p.words.map((w) => wordView(w, p))
+      };
+    });
+
+    let winnerText = '';
+    if (s.over) {
+      const top = Math.max.apply(null, scores);
+      const winners = s.players.map((p, i) => (i === 0 ? 'You' : p.name)).filter((n, i) => scores[i] === top);
+      const verdict = top <= 0 ? 'Nobody scored.'
+        : (winners.length > 1 ? 'Tie between ' + winners.join(' and ') + ' at ' + top + ' points.'
+        : (winners[0] === 'You' ? 'You win with ' + top + ' points!' : winners[0] + ' wins with ' + top + ' points.'));
+      winnerText = (s.endNote ? s.endNote + ' ' : '') + verdict;
+    }
+
+    const bagEmpty = s.bag.length === 0;
+    const myTurn = s.flipper === 0;
+    const flipperName = s.players[s.flipper] ? s.players[s.flipper].name : '';
+    const flipDisabled = bagEmpty || s.over || !myTurn;
+    const lobbyHost = s.lobby.find((m) => m.host);
+    const half = this.bagSize('half'), full = this.bagSize('full');
+
+    const settingLines = [
+      { text: set.wordList === 'full' ? 'Full word list, obscure words welcome' : 'Everyday words only' },
+      { text: 'Words of ' + set.minLen + '+ letters' },
+      { text: (set.blockInfl && set.blockRelated) ? 'Steals can’t just add a plural, tense or related form'
+          : (set.blockInfl ? 'Steals can’t just add a plural or tense' : (set.blockRelated ? 'Steals can’t make a related form like WORK → WORKER' : 'Any steal that makes a real word counts')) },
+      { text: click ? 'Tap the word you’re stealing' : 'Steals are worked out automatically' },
+      { text: (set.bag === 'half' ? 'Half bag, ' + half : 'Full bag, ' + full) + ' tiles' },
+      { text: set.autoFlip ? 'Auto-flip after ' + set.autoFlip + ' seconds' : 'No auto-flip' }
+    ];
+
+    return {
+      accent: accent,
+      isHome: s.screen === 'home',
+      isCreate: s.screen === 'create',
+      isLobby: s.screen === 'lobby',
+      isGame: s.screen === 'game',
+      // home
+      name: s.name,
+      joinCode: s.joinCode,
+      hasHomeErr: !!s.homeErr,
+      homeErr: s.homeErr,
+      onName: (e) => this.setState({ name: e.target.value, homeErr: '' }),
+      onJoinCode: (e) => this.setState({ joinCode: e.target.value.toUpperCase(), homeErr: '' }),
+      startCreate: () => this.startCreate(),
+      onJoin: (e) => { if (e && e.preventDefault) e.preventDefault(); this.join(); },
+      // create
+      set: set,
+      createLabel: s.editing ? 'Save settings' : 'Create game',
+      wordOpts: [
+        opt('words', 'everyday', set.wordList, 'Everyday words', 'Words most people know. Good for casual games.', { wordList: 'everyday' }),
+        opt('words', 'full', set.wordList, 'Full word list', 'Includes obscure and Scrabble-style words like QI, ZA and AALII.', { wordList: 'full' })
+      ],
+      lenOpts: [3, 4, 5].map((n) => opt('minlen', n, set.minLen, n + ' letters', '', { minLen: n })),
+      stealOpts: [
+        opt('stealmode', 'click', set.stealMode, 'Tap the word you’re stealing', '', { stealMode: 'click' }),
+        opt('stealmode', 'auto', set.stealMode, 'Work it out automatically', '', { stealMode: 'auto' })
+      ],
+      bagOpts: [
+        opt('bag', 'full', set.bag, 'Full bag · ' + full + ' tiles', '', { bag: 'full' }),
+        opt('bag', 'half', set.bag, 'Half bag · ' + half + ' tiles', '', { bag: 'half' })
+      ],
+      toggleInfl: () => setSetting({ blockInfl: !set.blockInfl }),
+      toggleRelated: () => setSetting({ blockRelated: !set.blockRelated }),
+      autoFlipVal: String(set.autoFlip),
+      setAutoFlip: (e) => setSetting({ autoFlip: Number(e.target.value) }),
+      cancelCreate: () => this.setState({ screen: s.editing ? 'lobby' : 'home', editing: false }),
+      confirmCreate: () => this.confirmCreate(),
+      // lobby
+      code: s.code,
+      codeLetters: s.code.split('').map((ch, i) => ({ k: i, ch: ch, rot: [-4, 3, -2, 4][i] || 0 })),
+      copyInvite: () => this.copyInvite(),
+      copyLabel: s.copied === 'yes' ? 'Copied!' : 'Copy invite',
+      copyFailed: s.copied === 'fail',
+      inviteText: this.inviteText(),
+      lobbyCount: s.lobby.length,
+      lobbyPeople: s.lobby.map((m, i) => ({ k: i, name: m.me ? m.name + ' (you)' : m.name, host: !!m.host, bg: m.me ? '#FFF4CC' : '#FFFFFF' })),
+      settingLines: settingLines,
+      isHost: s.role === 'host',
+      isGuest: s.role === 'guest',
+      hostName: lobbyHost ? lobbyHost.name : 'the host',
+      cantStart: s.lobby.length < 2,
+      startBg: s.lobby.length < 2 ? '#E5DDC4' : accent,
+      editSettings: () => this.setState({ screen: 'create', editing: true }),
+      startGame: () => this.startGame(),
+      leave: () => this.setState({ screen: 'home', lobby: [], pending: [], autoStartAt: 0 }),
+      // game
+      gameCode: s.code,
+      backToLobby: () => this.setState(Object.assign(this.emptyGame(), {
+        screen: 'lobby', pending: [], autoStartAt: s.role === 'guest' ? Date.now() + 5000 : 0
+      })),
+      over: s.over,
+      winnerText: winnerText,
+      bagTiles: s.bag.map((t) => ({ id: t.id, left: t.x + '%', top: t.y + '%', rot: t.r })),
+      hintBg: flipDisabled ? 'transparent' : accent,
+      hintInk: flipDisabled ? '#6B5A33' : '#2A2010',
+      flipHint: s.over ? 'Game finished' : (bagEmpty ? 'The bag is empty. Keep calling words!' : (myTurn ? 'Your turn: press Enter to flip' : flipperName + ' is about to flip…')),
+      placeholder: (myTurn && !bagEmpty && !s.over) ? 'Type a word, or Enter to flip' : 'Type a word…',
+      showEnd: bagEmpty && !s.over,
+      pool: s.pool.map((t) => ({ id: t.id, ch: t.ch, rot: t.rot || 0, edge: t.id === s.lastFlip ? accent : '#D9CBA6' })),
+      everyone: views,
+      stealing: click && selectedNames.length > 0,
+      stealLabel: 'Stealing:',
+      stealText: selectedNames.join(' + '),
+      input: s.input,
+      hasMsg: !!s.msg,
+      msgText: s.msg ? s.msg.text : '',
+      msgBg: s.msg && s.msg.ok ? '#E3F3DF' : '#FDE2DD',
+      msgInk: s.msg && s.msg.ok ? '#1E5E34' : '#8F1B1B',
+      log: s.log.map((e, i) => ({ id: e.id, text: e.text, bg: i === 0 ? '#FFE88A' : '#FFFFFF', weight: i === 0 ? '700' : '400' })),
+      endGame: () => this.setState({ over: true, msg: null, endNote: '' }),
+      onInput: (e) => this.setState({ input: e.target.value }),
+      onSubmit: (e) => { if (e && e.preventDefault) e.preventDefault(); this.claim(); }
+    };
+  }
+}
+</script>
+</body>
+</html>

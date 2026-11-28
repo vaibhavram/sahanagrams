@@ -122,7 +122,7 @@ function App() {
   const backToLobby = () => { if (room.game.over || confirm('End this game for everyone and go back to the lobby?')) act('lobby').catch(() => {}); };
   const leaveGame = () => { if (room.game.over || confirm('Leave this game? Your words stay on the table.')) leave(); };
 
-  return html`<div class="page"><div class="wrap">
+  return html`<div class=${"page" + (inGame ? " in-game" : "")}><div class="wrap">
     <header>
       <h1 class="logo" aria-label="Sahanagrams" onClick=${() => { if (!code) { setCreating(false); } }}>
         ${'SAHANAGRAMS'.split('').map((c, i) => html`<span aria-hidden="true" style=${`transform:rotate(${ROT[i]}deg)`}>${c}</span>`)}
@@ -303,6 +303,8 @@ function winnerText(room) {
   return (room.game.endNote ? room.game.endNote + ' ' : '') + verdict;
 }
 
+const TILE_W = 48, TILE_H = 52; // revealed tile size (matches .pool div in styles.css)
+
 // ───────────────────────── claim animation
 // After every render, remember where each pool tile and each word's letters are on screen.
 // When a new claim shows up in the log, fly copies of its tiles from where they were
@@ -442,8 +444,9 @@ function Game({ room, act }) {
     }
   };
 
-  // undo (while paused): only claims whose word is still on the table as it was made
-  const canUndo = (e) => e.t === 'claim' && !e.undone && e.took && allIds.has(e.wid);
+  // undo (while paused): only the latest claim, once, while its word is still on the table
+  const latestClaim = g.log.find((e) => e.t === 'claim');
+  const canUndo = (e) => e === latestClaim && !e.undone && e.took && allIds.has(e.wid);
   const undo = (e) => {
     const who = e.pid === room.me ? 'your' : e.name + '’s';
     if (!confirm(`Undo ${who} ${e.word}? Its tiles go back where they came from.`)) return;
@@ -455,6 +458,33 @@ function Game({ room, act }) {
   const selNames = [];
   for (const p of ordered) for (const w of p.words) if (selected.includes(w.id)) selNames.push(p.id === room.me ? 'your ' + w.text : p.name + '’s ' + w.text);
 
+  // revealed tiles: each new tile gets a loose spot in the open area, away from the others,
+  // and keeps it until it's claimed (positions in % of the area so they survive resizes)
+  const poolRef = useRef(null);
+  const [box, setBox] = useState({ w: 600, h: 300 });
+  useEffect(() => {
+    if (!poolRef.current || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => { const { width, height } = e.contentRect; if (width && height) setBox({ w: width, h: height }); });
+    ro.observe(poolRef.current);
+    return () => ro.disconnect();
+  }, []);
+  const spotsRef = useRef({});
+  const spots = spotsRef.current;
+  for (const id of Object.keys(spots)) if (!g.pool.some((t) => t.id === id)) delete spots[id];
+  for (const t of g.pool) {
+    if (spots[t.id]) continue;
+    const mx = Math.min(45, (TILE_W / 2 + 6) / box.w * 100), my = Math.min(45, (TILE_H / 2 + 8) / box.h * 100);
+    let best = null;
+    for (let k = 0; k < 40; k++) {
+      const c = { x: mx + Math.random() * (100 - 2 * mx), y: my + Math.random() * (100 - 2 * my) };
+      let near = Infinity;
+      for (const o of Object.values(spots)) near = Math.min(near, Math.hypot((o.x - c.x) * box.w / 100, (o.y - c.y) * box.h / 100));
+      if (!best || near > best.near) best = { ...c, near };
+      if (near > TILE_W * 1.6) break;
+    }
+    spots[t.id] = { x: best.x, y: best.y };
+  }
+
   const turnText = g.over ? 'Game finished'
     : paused ? 'Paused'
     : bagEmpty ? 'The bag is empty. Keep calling words!'
@@ -462,21 +492,27 @@ function Game({ room, act }) {
     : (flipper ? flipper.name : 'Someone') + ' is about to flip…';
 
   return html`<div class="game">
-    ${g.over && html`<div class="over" role="status"><b>Game over</b><span>${winnerText(room)}</span></div>`}
-    ${paused && html`<div class="over" role="status"><b>Paused</b>
-      <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some(canUndo) ? ' A word shouldn’t count? Undo it in the play by play.' : ''}</span>
-      <button type="button" class="btn primary sm resume" onClick=${() => act('resume').catch((e) => setMsg({ ok: false, text: e.message }))}>Resume</button>
-    </div>`}
-    <main>
+    <main class="left">
+      ${g.over && html`<div class="over" role="status"><b>Game over</b><span>${winnerText(room)}</span></div>`}
+      ${paused && html`<div class="over" role="status"><b>Paused</b>
+        <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some(canUndo) ? ' A word shouldn’t count? Undo it in the play by play.' : ''}</span>
+        <button type="button" class="btn primary sm resume" onClick=${() => act('resume').catch((e) => setMsg({ ok: false, text: e.message }))}>Resume</button>
+      </div>`}
       <section class="tiles" aria-label="Tiles">
         <div class="bag" aria-hidden="true">
           ${g.bag.map(([x, y, r]) => html`<div style=${`left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${r}deg)`}></div>`)}
         </div>
-        <div class=${'pool' + (paused ? ' down' : '')}>
-          ${g.pool.map((t) => html`<div key=${t.id} data-tid=${t.id} data-rot=${t.rot || 0} class=${t.id === g.lastFlip && !paused ? 'new' : ''} style=${`transform:rotate(${t.rot || 0}deg)`}>${t.ch}</div>`)}
+        <div class=${'pool' + (paused ? ' down' : '')} ref=${poolRef}>
+          ${g.pool.map((t) => {
+            const sp = spots[t.id] || { x: 50, y: 50 };
+            return html`<div key=${t.id} data-tid=${t.id} data-rot=${t.rot || 0} class=${t.id === g.lastFlip && !paused ? 'new' : ''}
+              style=${`left:calc(${sp.x}% - ${TILE_W / 2}px);top:calc(${sp.y}% - ${TILE_H / 2}px);transform:rotate(${t.rot || 0}deg)`}>${t.ch}</div>`;
+          })}
         </div>
-        <p class=${'turn' + (canFlip ? ' mine' : '')}>${turnText}</p>
-        ${bagEmpty && !g.over && html`<button type="button" class="btn ghost" onClick=${() => act('end').catch((e) => setMsg({ ok: false, text: e.message }))}>Nobody can make a word? End it</button>`}
+        <div class="turn-row">
+          <p class=${'turn' + (canFlip ? ' mine' : '')}>${turnText}</p>
+          ${bagEmpty && !g.over && html`<button type="button" class="btn ghost" onClick=${() => act('end').catch((e) => setMsg({ ok: false, text: e.message }))}>Nobody can make a word? End it</button>`}
+        </div>
       </section>
 
       <section class="claim" aria-labelledby="claim-h">
@@ -496,9 +532,9 @@ function Game({ room, act }) {
       </section>
     </main>
 
-    <section class="table" aria-labelledby="table-h">
-      <h2 id="table-h">Words</h2>
-      <div class="grid">
+    <section class="right" aria-labelledby="table-h">
+      <h2 id="table-h" class="sr">Words</h2>
+      <div class="players">
         ${ordered.map((p) => {
           const flipping = p.id === g.flipper && !g.over && !bagEmpty;
           return html`<section key=${p.id} class=${'player' + (flipping ? ' flipping' : '') + (p.online && !p.left ? '' : ' off')}>

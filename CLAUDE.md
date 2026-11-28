@@ -29,10 +29,9 @@ Claim animation (`useClaimAnimation` in `public/app.js`): every player sees it f
 - Claim log entries carry `wid` (the new word's id) and `stolen[].wid` so browsers know which tiles moved.
 - Skipped when the browser asks for reduced motion.
 
-Undo (only while paused): any claim in the play by play whose word is still on the table as it was made gets an Undo button. Anyone can press it, after a confirm prompt.
+Undo (only while paused): only the latest claim, once, gets an Undo button in the play by play (Vaibhav: not past words), and only while its word is still on the table as it was made. Anyone can press it, after a confirm prompt.
 - The word leaves the claimer, stolen words go back to their owners (same ids), and the pool tiles return.
 - If it was the latest move, the flip turn goes back too.
-- To undo a word that was stolen since, undo that later steal first.
 - The log line stays, crossed out with "undone by X".
 - Claim log entries store `took` (the pool tiles) and `prevFlipper` for this.
 
@@ -42,14 +41,20 @@ Pause: anyone in the game can pause or resume, with the Pause button or Space (i
 
 Home (enter name → start a game, or join with a 4-letter code) → Settings (host only) → Lobby (big code tiles, copy invite, player list, settings summary; host starts the game, guests wait) → Game → back to lobby.
 
-## Game screen layout (Vaibhav iterated carefully on this; keep it)
+## Game screen layout (Vaibhav's choice, 2026-11-28; replaces the prototype's single column)
 
-Top to bottom, one column:
-1. Face-down tiles as a loose, randomly rotated cluster.
-2. Flipped tiles in a row just below, plus a turn pill ("Your turn: press Enter to flip").
-3. A narrow word bar. Pressing Enter with an empty box on your turn flips a tile; there is no separate flip button.
-4. Every player's words, including yours with "(you)", in a grid of cards with words flowing in rows. This area matters most as the game goes on.
-5. A play-by-play log.
+It fits a laptop window (checked at 1440×790 and 1280×720) with no page scrolling.
+
+Two columns:
+- **Left:**
+  1. Face-down tiles as a loose, randomly rotated cluster at the top.
+  2. Revealed tiles scattered loosely in the open area below. Each new tile picks a spot away from the others and keeps it until claimed (`spots` in `Game`, stored as % of the area).
+  3. The turn pill ("Your turn: press Enter to flip") and the word bar, bottom left. Pressing Enter with an empty box on your turn flips a tile; there is no separate flip button.
+- **Right:**
+  1. Every player's words, including yours with "(you)", in one vertical column of cards. This column scrolls by itself, and it matters most as the game goes on.
+  2. The play-by-play under it, in a short box that scrolls.
+
+Under 860px wide it falls back to one column that scrolls.
 
 Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bottom edge), banana background (#FFF4CC), ink #2A2010, accent #F5C518, Nunito body text. Keep on-screen text minimal; Vaibhav removed status lines and filler copy.
 

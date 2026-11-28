@@ -96,26 +96,32 @@ test('steals don’t need the word tapped: the server finds it', () => {
   assert.throws(() => claim(S(), setup('CO', { a: ['DOG'] }), 'COVER'), /missing V, E, R/);
 });
 
-test('undo puts a claim back exactly, newest steal first, only while paused', () => {
+test('undo puts the latest claim back exactly, only while paused, and only the latest', () => {
   const st = setup('COVEXR', { a: [], b: [] });
   st.g.flipper = 'a';
-  const pool0 = st.g.pool.map((t) => t.id).sort();
   R.commit(st.g, st.players, 'a', claim(S(), st, 'COVE'));            // a grabs COVE
   const coveId = st.players[0].words[0].id;
   R.commit(st.g, st.players, 'b', claim(S(), st, 'COVER', [coveId])); // b steals it
   const [steal, grab] = st.g.log;
   assert.throws(() => R.undoClaim(st.g, st.players, steal.id, 'a'), /Pause/);
   st.g.paused = { pid: 'a', name: 'a' };
-  assert.throws(() => R.undoClaim(st.g, st.players, grab.id, 'a'), /stolen since/); // COVE is inside COVER now
+  assert.throws(() => R.undoClaim(st.g, st.players, grab.id, 'a'), /Only the latest/);
+  const poolBeforeUndo = st.g.pool.length;
   R.undoClaim(st.g, st.players, steal.id, 'a');
   assert.deepEqual(st.players.map((p) => p.words.map((w) => w.text)), [['COVE'], []]);
-  assert.equal(st.players[0].words[0].id, coveId);
+  assert.equal(st.players[0].words[0].id, coveId);                    // the stolen word goes back as it was
+  assert.equal(st.g.pool.length, poolBeforeUndo + 1);                 // the R goes back to the middle
   assert.equal(st.g.flipper, 'a');                                     // the turn goes back too
   assert.throws(() => R.undoClaim(st.g, st.players, steal.id, 'a'), /already undone/);
-  R.undoClaim(st.g, st.players, grab.id, 'a');
-  assert.deepEqual(st.players.map((p) => p.words.length), [0, 0]);
-  assert.deepEqual(st.g.pool.map((t) => t.id).sort(), pool0);         // every tile back in the middle
-  assert.ok(st.g.log.every((e) => e.undone));
+  assert.throws(() => R.undoClaim(st.g, st.players, grab.id, 'a'), /Only the latest/); // no reaching back
+  // a grab from the middle undoes cleanly too
+  const st2 = setup('CAT', { a: [] });
+  const pool2 = st2.g.pool.map((t) => t.id).sort();
+  R.commit(st2.g, st2.players, 'a', claim(S(), st2, 'CAT'));
+  st2.g.paused = { pid: 'a', name: 'a' };
+  R.undoClaim(st2.g, st2.players, st2.g.log[0].id, 'a');
+  assert.deepEqual(st2.players[0].words, []);
+  assert.deepEqual(st2.g.pool.map((t) => t.id).sort(), pool2);
 });
 
 test('nothing can be flipped or claimed while paused', () => {

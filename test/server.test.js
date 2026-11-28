@@ -109,6 +109,37 @@ test('create, join, play, and a race for the same tiles', async () => {
   assert.equal(s.game, null);
 });
 
+test('the host can add bots, which flip and call words by themselves', async () => {
+  const a = await post('create', { name: 'Solo', settings: { botSpeed: 'quick' } });
+  const g = await post('join', { name: 'Guest', code: a.code });
+  assert.equal((await post('addBot', { code: a.code, token: g.token })).status, 400); // host only
+  assert.equal((await post('addBot', { code: a.code, token: a.token })).status, 200);
+  assert.equal((await post('addBot', { code: a.code, token: a.token })).status, 200);
+  let s = await state(a.code, a.token);
+  const bots = s.players.filter((p) => p.bot);
+  assert.deepEqual(bots.map((p) => p.name), ['Bot 1', 'Bot 2']);
+  assert.ok(bots.every((p) => p.online));
+  await post('removeBot', { code: a.code, token: a.token, id: bots[1].id });
+  await post('leave', { code: a.code, token: g.token });
+  s = await state(a.code, a.token);
+  assert.deepEqual(s.players.map((p) => p.name), ['Solo', 'Bot 1']);
+
+  // one human + one bot is enough to start
+  assert.equal((await post('start', { code: a.code, token: a.token })).status, 200);
+  const t0 = Date.now();
+  let myFlips = 0, botFlipped = false, botClaimed = false;
+  while (Date.now() - t0 < 40000 && !(botFlipped && botClaimed)) {
+    s = await state(a.code, a.token);
+    if (s.game.flipper === s.me && (await post('flip', { code: a.code, token: a.token })).status === 200) myFlips++;
+    s = await state(a.code, a.token);
+    if (144 - s.game.bag.length > myFlips) botFlipped = true;
+    if (s.game.log.some((e) => e.pid === bots[0].id)) botClaimed = true;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  assert.ok(botFlipped, 'bot never flipped');
+  assert.ok(botClaimed, 'bot never called a word');
+});
+
 test('invite links serve the page', async () => {
   const r = await fetch(BASE + '/ABCD');
   assert.equal(r.status, 200);

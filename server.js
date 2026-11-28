@@ -60,8 +60,10 @@ function makeCode() {
 }
 
 const clients = new Set(); // { res, code, pid }
-const online = (room, pid) => [...clients].some((c) => c.code === room.code && c.pid === pid);
+const isBot = (room, pid) => room.players.some((p) => p.id === pid && p.bot);
+const online = (room, pid) => isBot(room, pid) || [...clients].some((c) => c.code === room.code && c.pid === pid);
 const active = (room) => room.players.filter((p) => !p.left);
+const humans = (room) => active(room).filter((p) => !p.bot);
 
 function snapshot(room, pid) {
   const g = room.game;
@@ -71,7 +73,7 @@ function snapshot(room, pid) {
     hostId: room.hostId,
     phase: room.phase,
     settings: room.settings,
-    players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, online: online(room, p.id) })),
+    players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, online: online(room, p.id) })),
     game: g && {
       bag: g.bag.map((t) => [t.x, t.y, t.r]), // positions only, never the letters
       pool: g.pool,
@@ -123,7 +125,7 @@ function doFlip(room, byId) {
 
 function hostGone(room) {
   if (room.players.some((p) => p.id === room.hostId && !p.left)) return;
-  const next = active(room)[0];
+  const next = humans(room)[0];
   if (next) room.hostId = next.id;
 }
 
@@ -150,6 +152,7 @@ const ACTIONS = {
     // same name as someone who's disconnected: take their seat back (e.g. switched phones)
     const same = room.players.find((p) => p.name.toLowerCase() === name.toLowerCase());
     if (same) {
+      if (same.bot) fail('There’s a bot called ' + same.name + ' in this game. Try another name.');
       if (online(room, same.id) && !same.left) fail('Someone called ' + same.name + ' is already in this game. Try another name.');
       same.token = token();
       same.left = false;
@@ -176,12 +179,33 @@ const ACTIONS = {
     changed(room);
   },
 
+  // bots stand in for friends when testing (host only, in the lobby)
+  addBot(b) {
+    const { room, me } = auth(b);
+    needHost(room, me);
+    if (room.phase !== 'lobby') fail('Bots can only be added in the lobby.');
+    if (active(room).length >= MAX_PLAYERS) fail('This game is full.');
+    const taken = new Set(room.players.map((p) => p.name.toLowerCase()));
+    let n = 1;
+    while (taken.has('bot ' + n)) n++;
+    room.players.push({ id: pidGen(), token: token(), name: 'Bot ' + n, words: [], bot: true });
+    changed(room);
+  },
+
+  removeBot(b) {
+    const { room, me } = auth(b);
+    needHost(room, me);
+    if (room.phase !== 'lobby') fail('Bots can only be removed in the lobby.');
+    room.players = room.players.filter((p) => !(p.bot && p.id === b.id));
+    changed(room);
+  },
+
   start(b) {
     const { room, me } = auth(b);
     needHost(room, me);
     if (room.phase !== 'lobby') fail('The game has already started.');
     room.players = active(room);
-    if (room.players.length < 2) fail('You need at least one friend to start.');
+    if (room.players.length < 2) fail('You need at least one friend (or a bot) to start.');
     for (const p of room.players) p.words = [];
     room.game = R.newGame(room.settings);
     room.game.flipper = room.hostId;
@@ -239,7 +263,7 @@ const ACTIONS = {
     const { room, me } = auth(b);
     if (room.phase === 'lobby') room.players = room.players.filter((p) => p !== me);
     else me.left = true; // their words stay on the table and can still be stolen
-    if (!active(room).length) { rooms.delete(room.code); persist(); }
+    if (!humans(room).length) { rooms.delete(room.code); persist(); }
     else {
       hostGone(room);
       if (room.game && room.game.flipper === me.id) room.game.flipper = nextFlipper(room, me.id);
@@ -249,14 +273,38 @@ const ACTIONS = {
   },
 };
 
-// ───────────────────────── clock: auto-flip, absent flippers, old rooms
+// ───────────────────────── bots (ported from the prototype): flip on their turn, call everyday words and steals
+const BOT_FLIP_MS = 2200;
+const BOT_RATE = { relaxed: 0.02, normal: 0.05, quick: 0.12 }; // chance per bot per tick of calling a word
+
+function botTurn(room, now) {
+  const g = room.game;
+  if (now - g.lastAction < 1200 || !g.pool.length) return false;
+  const rate = BOT_RATE[room.settings.botSpeed] ?? BOT_RATE.normal;
+  for (const bot of room.players) {
+    if (!bot.bot || bot.left || Math.random() >= rate) continue;
+    const moves = R.scan(dict, room.settings, g, room.players, { commonOnly: true, limit: 25, random: true });
+    if (!moves.length) return false;
+    moves.sort((x, y) => y.word.length - x.word.length);
+    const m = moves[Math.floor(Math.random() * Math.min(4, moves.length))];
+    R.commit(g, room.players, bot.id, m);
+    R.endCheck(dict, room.settings, g, room.players);
+    return true;
+  }
+  return false;
+}
+
+// ───────────────────────── clock: bots, auto-flip, absent flippers, old rooms
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
     if (now - room.touched > ROOM_TTL && !clients.size) { rooms.delete(room.code); persist(); continue; }
     const g = room.game;
-    if (room.phase !== 'game' || !g || g.over || !g.bag.length) continue;
+    if (room.phase !== 'game' || !g || g.over) continue;
+    if (botTurn(room, now)) { changed(room); continue; }
+    if (!g.bag.length) continue;
     const f = room.players.find((p) => p.id === g.flipper);
+    if (f && f.bot && !f.left && now - g.lastAction > BOT_FLIP_MS) { doFlip(room, f.id); changed(room); continue; }
     const auto = room.settings.autoFlip;
     if (auto && now - g.lastAction > auto * 1000) { doFlip(room, g.flipper); changed(room); continue; }
     // the flipper has gone: pass the turn on so the game doesn't stall
@@ -265,7 +313,7 @@ setInterval(() => {
       if (next !== g.flipper) { g.flipper = next; g.lastAction = now; changed(room); }
     }
   }
-}, 1000);
+}, 500);
 
 // keeps proxies from closing quiet streams
 setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 25000);

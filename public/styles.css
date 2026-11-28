@@ -85,6 +85,10 @@ select.input { align-self: flex-start; width: auto; min-height: 44px; font: 700 
 .people li { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: #fff; border: 2px solid var(--line); font-weight: 800; }
 .people li.me { background: var(--bg); }
 .people li.off { opacity: .5; }
+.people li.add { padding: 0; border-style: dashed; background: transparent; }
+.people li.add button { min-height: 40px; padding: 0 14px; border: 0; background: none; font-weight: 800; font-size: 15px; color: var(--muted); cursor: pointer; border-radius: 999px; }
+.chip-x { margin: -4px -6px -4px 0; width: 26px; height: 26px; border-radius: 50%; border: 0; background: var(--line); color: var(--ink); font-size: 16px; font-weight: 800; line-height: 1; cursor: pointer; }
+legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px; }
 .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--ink); color: var(--bg); }
 .settings-list { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .waiting { margin: 0; font-weight: 700; color: var(--muted); }

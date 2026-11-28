@@ -60,7 +60,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
 - `public/app.js`: the UI, using vendored Preact + htm with no build step. `public/styles.css` keeps the prototype's look.
 - `test/`: run with `npm test`. The rules tests use the examples above. A server test plays a two-player game over HTTP, including two players claiming the same tiles at once.
 - Prototype pieces that changed:
-  - The bots are gone.
+  - Bots are a testing tool. The host adds or removes them in the lobby, and they count toward the two-player minimum. They run on the server's clock: they flip on their turn after 2.2 s and call everyday words or steals. The host sets their speed (relaxed/normal/quick, the "Bot speed" setting).
   - Invites are real links (`/ABCD`).
   - The host's "Back to lobby" moves everyone. Guests get "Leave" instead, and their words stay on the table.
   - Joining with an offline player's name takes that seat back.

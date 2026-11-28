@@ -8,7 +8,7 @@ const ls = {
 const tokKey = (code) => 'sg:tok:' + code;
 const FULL = { A:13,B:3,C:3,D:6,E:18,F:3,G:4,H:3,I:12,J:2,K:2,L:5,M:3,N:8,O:11,P:3,Q:2,R:9,S:6,T:9,U:6,V:3,W:3,X:2,Y:3,Z:2 };
 const bagSize = (bag) => Object.values(FULL).reduce((a, n) => a + (bag === 'half' ? Math.max(1, Math.round(n / 2)) : n), 0);
-const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, stealMode: 'click', bag: 'full', autoFlip: 0 };
+const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, stealMode: 'click', bag: 'full', autoFlip: 0, botSpeed: 'normal' };
 const ROT = [-4, 3, -2, 4, -3, 2, -4, 3, -2, 4, -3];
 const score = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
 const codeFromPath = () => { const m = location.pathname.match(/^\/([A-Za-z]{4})\/?$/); return m ? m[1].toUpperCase() : ''; };
@@ -203,6 +203,13 @@ function Settings({ s, set, label, onBack, onSave }) {
         <option value="0">Never</option><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option>
       </select>
     </div>
+    <fieldset><legend>Bot speed <span class="ex">(if you add bots for testing)</span></legend>
+      <div class="opts">
+        ${o('botspeed', 'botSpeed', 'relaxed', 'Relaxed')}
+        ${o('botspeed', 'botSpeed', 'normal', 'Normal')}
+        ${o('botspeed', 'botSpeed', 'quick', 'Quick')}
+      </div>
+    </fieldset>
     <div class="actions">
       <button type="button" class="btn" onClick=${onBack}>Back</button>
       <button type="button" class="btn primary" onClick=${onSave}>${label}</button>
@@ -210,8 +217,8 @@ function Settings({ s, set, label, onBack, onSave }) {
   </section>`;
 }
 
-function settingLines(s) {
-  return [
+function settingLines(s, hasBots) {
+  const lines = [
     s.wordList === 'full' ? 'Full word list, obscure words welcome' : 'Everyday words only',
     'Words of ' + s.minLen + '+ letters',
     s.blockInfl && s.blockRelated ? 'Steals can’t just add a plural, tense or related form'
@@ -221,6 +228,8 @@ function settingLines(s) {
     (s.bag === 'half' ? 'Half bag, ' : 'Full bag, ') + bagSize(s.bag) + ' tiles',
     s.autoFlip ? 'Auto-flip after ' + s.autoFlip + ' seconds' : 'No auto-flip',
   ];
+  if (hasBots) lines.push({ relaxed: 'Relaxed', normal: 'Normal', quick: 'Quick' }[s.botSpeed || 'normal'] + ' bots');
+  return lines;
 }
 
 // ───────────────────────── lobby
@@ -237,6 +246,8 @@ function Lobby({ room, onLeave, onEdit, act }) {
     catch { setCopied('fail'); }
   };
   const start = () => act('start').catch((e) => setErr(e.message));
+  const addBot = () => { setErr(''); act('addBot').catch((e) => setErr(e.message)); };
+  const removeBot = (id) => act('removeBot', { id }).catch((e) => setErr(e.message));
   return html`<section class="card" aria-labelledby="lobby-h">
     <div class="lobby-code">
       <h2 id="lobby-h">Game code</h2>
@@ -251,12 +262,14 @@ function Lobby({ room, onLeave, onEdit, act }) {
       <ul class="people">
         ${people.map((p) => html`<li key=${p.id} class=${(p.id === room.me ? 'me' : '') + (p.online ? '' : ' off')}>
           ${p.name}${p.id === room.me ? ' (you)' : ''}${p.id === room.hostId && html`<span class="tag">Host</span>`}
+          ${p.bot && isHost && html`<button type="button" class="chip-x" aria-label=${'Remove ' + p.name} onClick=${() => removeBot(p.id)}>×</button>`}
         </li>`)}
+        ${isHost && people.length < 8 && html`<li class="add"><button type="button" onClick=${addBot}>+ Add bot</button></li>`}
       </ul>
     </div>
     <div class="field" style="gap:8px">
       <h3>Settings</h3>
-      <ul class="settings-list">${settingLines(room.settings).map((l) => html`<li>${l}</li>`)}</ul>
+      <ul class="settings-list">${settingLines(room.settings, people.some((p) => p.bot)).map((l) => html`<li>${l}</li>`)}</ul>
     </div>
     ${err && html`<p class="err" role="status">${err}</p>`}
     <div class="actions">

@@ -80,6 +80,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
   - A plain entry or an entry starting with `*` is an inflection family, and its words are valid words. `*` marks common/everyday words.
   - An entry starting with `~` is a derivation group, used only to block related-form steals. It doesn't add valid words.
   - Two words are "related" if they share an inflection family (blocked when "plurals/tenses" is on) or a `~` group (blocked when "related forms" is on).
+- In memory (`buildDict` in `lib/rules.js`) the list is kept compact because it's most of the server's memory: words sorted A→Z and found by binary search, letter counts and letter bitmasks in typed arrays, and each word's families as a slice of one `Int32Array`. Searches go longest first and skip words too long to make, so the per-flip missed-word search takes a few ms. Moving to this (2026-11-29) took the list from about 55 MB to about 7 MB of JS heap.
 - `scripts/build_words.py` regenerates the file. Usage: `python3 scripts/build_words.py <scowl-pre.txt> <english-wordnet/src/yaml> <out.json>`.
   - Word list: English Speller Database (formerly SCOWL), https://github.com/en-wl/wordlist (`data/scowl-pre.txt`), sizes ≤70 plus ENABLE.
     - Everyday = SCOWL size ≤50. Vaibhav looked at samples: size 60 adds about 10k families, half of them obscure. CUBBY is size 70, so no cutoff fixes it.
@@ -97,14 +98,17 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
 
 - `server.js`: a dependency-free Node server, set up the same way as Vaibhav's live-trivia app.
   - It uses `node:http`, Server-Sent Events at `/events?code&token`, and actions at `POST /api/<action>`.
-  - It keeps one in-memory room per 4-letter code, saved to `STATE_DIR`/`RAILWAY_VOLUME_MOUNT_PATH` as `rooms.json`.
+  - It keeps one in-memory room per 4-letter code, saved to `STATE_DIR`/`RAILWAY_VOLUME_MOUNT_PATH` as `rooms.json`. Saves happen at most every 2 s, plus once on shutdown (SIGTERM), so a redeploy loses nothing. Someone connecting or dropping off isn't saved. Rooms untouched for 12 h are dropped unless someone in that room is still connected.
+  - The bag is saved as a string of letters plus a seed. `bagLayout(seed, total)` recreates where the face-down tiles sit, so positions are never saved (a saved game is about 1 KB). `upgradeGame` converts older saves.
+  - Live updates: each change builds one snapshot per room and sends it to everyone (only `me` differs). The face-down layout is sent once per game as an SSE `layout` event. Undo-only fields (`took`, `prevFlipper`, `prevSwing`) stay on the server.
+  - Static files are kept in memory, gzipped, with ETags, so a repeat visit gets 304s. Fonts (`public/fonts`, Fredoka + Nunito under the SIL OFL) are served by the app, not Google, and cached for a year.
 - `lib/rules.js`: the prototype's `claim`/`commit`/`scan`/`related`/`withEndCheck`, ported as pure functions (`resolveClaim`, `commit`, `scan`, `related`, `endCheck`).
 - `public/app.js`: the UI, using vendored Preact + htm with no build step. `public/styles.css` keeps the prototype's look.
 - `test/`: run with `npm test`. The rules tests use the examples above. A server test plays a two-player game over HTTP, including two players claiming the same tiles at once.
 - Prototype pieces that changed:
   - Bots are a testing tool. The host adds or removes them in the lobby, and they count toward the two-player minimum. They run on the server's clock: they flip on their turn after 2.2 s and call everyday words or steals. Each bot has a strength (Easy/Normal/Hard, Normal to start), set with a toggle on its chip in the lobby. Strength is how often the bot calls a word (`BOT_RATE`). Vaibhav moved this out of the create-game settings.
   - Invites are real links (`/ABCD`).
-  - Link previews (iMessage, Messenger…): Open Graph tags in `public/index.html` point at `public/og.png` (1200×630). `serveInvite` in `server.js` changes the preview title for `/ABCD` links to "Join my Sahanagrams game · ABCD". The image and `apple-touch-icon.png` are drawn in `scripts/og/og.html` and rendered by `scripts/og/render.mjs` (puppeteer-core + Chrome).
+  - Link previews (iMessage, Messenger…): Open Graph tags in `public/index.html` point at `public/og.jpg` (1200×630, JPEG to keep it small). `serveInvite` in `server.js` changes the preview title for `/ABCD` links to "Join my Sahanagrams game · ABCD". The image and `apple-touch-icon.png` are drawn in `scripts/og/og.html` and rendered by `scripts/og/render.mjs` (puppeteer-core + Chrome).
   - The host's "Back to lobby" moves everyone. Guests get "Leave" instead, and their words stay on the table.
   - Joining with an offline player's name takes that seat back.
   - An offline flipper is skipped after 8 s.

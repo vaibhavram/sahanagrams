@@ -23,7 +23,19 @@ test('bag has the standard 144 tiles, half bag has 79', () => {
   assert.equal(R.bagSize('half'), 79);
   const g = R.newGame(S());
   assert.equal(g.bag.length, 144);
-  assert.equal(g.bag.filter((t) => t.ch === 'E').length, 18);
+  assert.equal([...g.bag].filter((ch) => ch === 'E').length, 18);
+  // tile positions aren't stored: the seed recreates the same layout every time
+  assert.deepEqual(R.bagLayout(g.seed, g.total), R.bagLayout(g.seed, g.total));
+  assert.equal(R.bagLayout(g.seed, g.total).length, 144);
+  R.flip(g);
+  assert.deepEqual(g.pool.map((t) => t.id), ['b0']);
+  assert.equal(g.bag.length, 143);
+  // games saved before this format (tiles as objects) still load, and new tile ids don't clash
+  const old = { bag: [{ id: 't5', ch: 'Q', x: 1, y: 2, r: 3 }, { id: 't9', ch: 'Z', x: 1, y: 2, r: 3 }], pool: [{ id: 'b0', ch: 'A', rot: 0 }], over: false, log: [] };
+  R.upgradeGame(old);
+  assert.equal(old.bag, 'QZ');
+  R.flip(old);
+  assert.deepEqual(old.pool.map((t) => t.id + t.ch), ['b0A', 'u0Q']);
 });
 
 test('a word from the pool scores length - 2 and moves to the claimer, who flips next', () => {
@@ -151,11 +163,11 @@ test('everyday list rejects obscure words', () => {
 
 test('the game ends when the bag is empty and nothing can be made', () => {
   const st = setup('QXZ', { a: [] });
-  st.g.bag = [];
+  st.g.bag = '';
   R.endCheck(dict, S(), st.g, st.players);
   assert.equal(st.g.over, true);
   const st2 = setup('CAT', { a: [] });
-  st2.g.bag = [];
+  st2.g.bag = '';
   R.endCheck(dict, S(), st2.g, st2.players);
   assert.equal(st2.g.over, false);
 });

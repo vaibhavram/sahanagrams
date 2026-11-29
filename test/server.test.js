@@ -37,8 +37,16 @@ async function state(code, token) {
   for (;;) {
     const { value } = await reader.read();
     buf += new TextDecoder().decode(value);
-    const m = buf.match(/^data: (.*)$/m);
-    if (m) { ctl.abort(); return JSON.parse(m[1]); }
+    // skip the one-off "layout" event; the first plain message is the state
+    const blocks = buf.split('\n\n').slice(0, -1);
+    const m = blocks.find((b) => b.startsWith('data: '));
+    if (m) {
+      ctl.abort();
+      const s = JSON.parse(m.slice(6));
+      const l = blocks.find((b) => b.startsWith('event: layout'));
+      if (l) s.layout = JSON.parse(l.split('data: ')[1]);
+      return s;
+    }
   }
 }
 
@@ -54,8 +62,11 @@ test('create, join, play, and a race for the same tiles', async () => {
 
   let s = await state(a.code, a.token);
   assert.equal(s.phase, 'game');
-  assert.equal(s.game.bag.length, 79);
-  assert.equal(typeof s.game.bag[0][0], 'number'); // positions only
+  assert.equal(s.game.bagLeft, 79);
+  assert.equal(s.game.bag, undefined); // the letters are never sent
+  assert.equal(s.layout.seed, s.game.seed); // the tile layout comes once, before the state
+  assert.equal(s.layout.spots.length, 79);
+  assert.ok(s.game.log.every((e) => !('took' in e))); // undo details stay on the server
   assert.equal(s.game.flipper, s.me);
 
   // only the flipper may flip; turns rotate
@@ -151,7 +162,7 @@ test('the host can add bots, which flip and call words by themselves', async () 
     s = await state(a.code, a.token);
     if (s.game.flipper === s.me && (await post('flip', { code: a.code, token: a.token })).status === 200) myFlips++;
     s = await state(a.code, a.token);
-    if (144 - s.game.bag.length > myFlips) botFlipped = true;
+    if (144 - s.game.bagLeft > myFlips) botFlipped = true;
     if (s.game.log.some((e) => e.pid === bots[0].id)) botClaimed = true;
     await new Promise((r) => setTimeout(r, 300));
   }

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import * as R from './lib/rules.js';
 
@@ -39,17 +40,31 @@ try {
   for (const r of JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))) if (Date.now() - r.touched < ROOM_TTL) rooms.set(r.code, r);
   console.log(`Restored ${rooms.size} rooms from ${STATE_FILE}`);
 } catch { /* first run */ }
-for (const r of rooms.values()) for (const p of r.players) p.offSince = Date.now(); // nobody is connected yet
-
-let saveTimer = null;
-function persist() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    const tmp = STATE_FILE + '.tmp';
-    try { await fsp.writeFile(tmp, JSON.stringify([...rooms.values()])); await fsp.rename(tmp, STATE_FILE); }
-    catch (e) { console.error('save failed', e); }
-  }, 300);
+for (const r of rooms.values()) {
+  R.upgradeGame(r.game);
+  for (const p of r.players) p.offSince = Date.now(); // nobody is connected yet
 }
+
+// Saves all rooms at most every 2 s (a busy game with bots changes several times a second),
+// and once more on shutdown so a redeploy loses nothing.
+const SAVE_EVERY = 2000;
+let saveTimer = null, saving = false;
+function persist() { if (!saveTimer) saveTimer = setTimeout(save, SAVE_EVERY); }
+async function save() {
+  if (saving) { saveTimer = setTimeout(save, 200); return; }
+  saveTimer = null; saving = true;
+  const tmp = STATE_FILE + '.tmp';
+  try { await fsp.writeFile(tmp, JSON.stringify([...rooms.values()])); await fsp.rename(tmp, STATE_FILE); }
+  catch (e) { console.error('save failed', e); }
+  finally { saving = false; }
+}
+function saveAndExit() {
+  try { if (saveTimer) { fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify([...rooms.values()])); fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); } }
+  catch (e) { console.error('save failed', e); }
+  process.exit(0);
+}
+process.on('SIGTERM', saveAndExit);
+process.on('SIGINT', saveAndExit);
 
 function makeCode() {
   for (let i = 0; i < 200; i++) {
@@ -62,20 +77,26 @@ function makeCode() {
 const clients = new Set(); // { res, code, pid }
 const isBot = (room, pid) => room.players.some((p) => p.id === pid && p.bot);
 const online = (room, pid) => isBot(room, pid) || [...clients].some((c) => c.code === room.code && c.pid === pid);
+const connected = (room) => [...clients].some((c) => c.code === room.code);
 const active = (room) => room.players.filter((p) => !p.left);
 const humans = (room) => active(room).filter((p) => !p.bot);
 
-function snapshot(room, pid) {
+// What every player in a room sees. It's the same for everyone except "me", so it's built and
+// turned into JSON once per change, not once per player. Undo-only details stay on the server.
+function snapshot(room) {
   const g = room.game;
+  const on = new Set();
+  for (const c of clients) if (c.code === room.code) on.add(c.pid);
   return {
     code: room.code,
-    me: pid,
     hostId: room.hostId,
     phase: room.phase,
     settings: room.settings,
-    players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, strength: p.bot ? p.strength || 'normal' : undefined, online: online(room, p.id) })),
+    players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, strength: p.bot ? p.strength || 'normal' : undefined, online: !!p.bot || on.has(p.id) })),
     game: g && {
-      bag: g.bag.map((t) => [t.x, t.y, t.r]), // positions only, never the letters
+      bagLeft: g.bag.length, // never the letters
+      total: g.total,
+      seed: g.seed,          // which layout (sent once, as a "layout" event) the face-down tiles use
       pool: g.paused ? g.pool.map((t) => ({ id: t.id, ch: '', rot: t.rot })) : g.pool, // face down while paused
       paused: g.paused || null,
       flipper: g.flipper,
@@ -84,15 +105,35 @@ function snapshot(room, pid) {
       endNote: g.endNote,
       bigSwing: g.bigSwing || null,
       missed: g.over ? R.missedWord(g) : null, // only at the end, so it's no hint
-      log: g.log,
+      log: g.log.map(({ took, prevFlipper, prevSwing, ...e }) => e),
     },
   };
 }
 
-function changed(room) {
+// The face-down tile layout never changes during a game, so each browser gets it once.
+const layouts = new Map(); // seed → JSON, a few recent games
+function layoutJson(g) {
+  let j = layouts.get(g.seed);
+  if (!j) {
+    j = JSON.stringify({ seed: g.seed, spots: R.bagLayout(g.seed, g.total) });
+    layouts.set(g.seed, j);
+    if (layouts.size > 50) layouts.delete(layouts.keys().next().value);
+  }
+  return j;
+}
+function sendTo(c, room, body) {
+  const g = room.game;
+  if (g && c.layoutSeed !== g.seed) { c.res.write(`event: layout\ndata: ${layoutJson(g)}\n\n`); c.layoutSeed = g.seed; }
+  c.res.write(`data: {"me":${JSON.stringify(c.pid)},${body.slice(1)}\n\n`);
+}
+
+// Sends the new state to everyone in the room. save=false for changes that only matter on screen
+// (someone connecting or dropping off), which don't need writing to disk.
+function changed(room, save = true) {
   room.touched = Date.now();
-  for (const c of clients) if (c.code === room.code) c.res.write(`data: ${JSON.stringify(snapshot(room, c.pid))}\n\n`);
-  persist();
+  let body = null;
+  for (const c of clients) if (c.code === room.code) sendTo(c, room, body || (body = JSON.stringify(snapshot(room))));
+  if (save) persist();
 }
 
 function auth(body) {
@@ -343,7 +384,7 @@ function botTurn(room, now) {
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
-    if (now - room.touched > ROOM_TTL && !clients.size) { rooms.delete(room.code); persist(); continue; }
+    if (now - room.touched > ROOM_TTL && !connected(room)) { rooms.delete(room.code); persist(); continue; }
     const g = room.game;
     if (room.phase !== 'game' || !g || g.over || g.paused) continue;
     if (botTurn(room, now)) { changed(room); continue; }
@@ -364,7 +405,7 @@ setInterval(() => {
 setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 25000);
 
 // ───────────────────────── http
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 
 function send(res, status, body) {
   const json = typeof body !== 'string';
@@ -381,23 +422,59 @@ function readJson(req) {
   });
 }
 
-async function serveFile(res, file) {
-  try {
-    const data = await fsp.readFile(file);
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch { send(res, 404, 'Not found'); }
+// Static files are kept in memory with a gzipped copy and an ETag, and re-read only when the file
+// changes on disk. Browsers check back each visit (no-cache) and get a tiny 304 if nothing changed.
+// Fonts never change under the same name, so browsers keep them for a year.
+const fileCache = new Map(); // path → { mtime, type, body, gz, etag }
+const ZIP = /^(text\/|image\/svg)/;
+async function loadStatic(file) {
+  const st = await fsp.stat(file);
+  if (!st.isFile()) throw new Error('not a file');
+  let f = fileCache.get(file);
+  if (!f || f.mtime !== st.mtimeMs) {
+    const body = await fsp.readFile(file);
+    const type = TYPES[path.extname(file)] || 'application/octet-stream';
+    f = { mtime: st.mtimeMs, type, body, gz: ZIP.test(type) ? zlib.gzipSync(body, { level: 9 }) : null, etag: etagOf(body) };
+    fileCache.set(file, f);
+  }
+  return f;
+}
+const etagOf = (buf) => '"' + crypto.createHash('sha1').update(buf).digest('base64url').slice(0, 20) + '"';
+
+function sendStatic(req, res, f, maxAge = 0) {
+  const headers = { 'Content-Type': f.type, ETag: f.etag, 'Cache-Control': maxAge ? `public, max-age=${maxAge}, immutable` : 'no-cache' };
+  if (f.gz) headers.Vary = 'Accept-Encoding';
+  if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, headers); return res.end(); }
+  const zip = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  if (zip) headers['Content-Encoding'] = 'gzip';
+  const body = zip ? f.gz : f.body;
+  headers['Content-Length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+
+async function serveFile(req, res, file) {
+  let f;
+  try { f = await loadStatic(file); } catch { return send(res, 404, 'Not found'); }
+  sendStatic(req, res, f, file.includes(path.sep + 'fonts' + path.sep) ? 31536000 : 0);
 }
 
 // Invite links get their own link-preview title ("Join my Sahanagrams game · ABCD").
-async function serveInvite(res, code) {
-  try {
-    const page = (await fsp.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8'))
+const invitePages = new Map(); // code → { from: index.html etag, page }
+async function serveInvite(req, res, code) {
+  let index;
+  try { index = await loadStatic(path.join(PUBLIC_DIR, 'index.html')); } catch { return send(res, 404, 'Not found'); }
+  let v = invitePages.get(code);
+  if (!v || v.from !== index.etag) {
+    const html = index.body.toString('utf8')
       .replace('<meta property="og:title" content="Sahanagrams">', `<meta property="og:title" content="Join my Sahanagrams game · ${code}">`)
       .replace('<meta property="og:url" content="https://sahanagrams.vaibhavramamoorthy.com/">', `<meta property="og:url" content="https://sahanagrams.vaibhavramamoorthy.com/${code}">`);
-    res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' });
-    res.end(page);
-  } catch { send(res, 404, 'Not found'); }
+    const body = Buffer.from(html);
+    v = { from: index.etag, page: { type: index.type, body, gz: zlib.gzipSync(body, { level: 9 }), etag: etagOf(body) } };
+    invitePages.set(code, v);
+    if (invitePages.size > 200) invitePages.delete(invitePages.keys().next().value);
+  }
+  sendStatic(req, res, v.page);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -411,12 +488,12 @@ const server = http.createServer(async (req, res) => {
       const c = { res, code: room.code, pid: me.id };
       const wasOnline = online(room, me.id);
       clients.add(c);
-      if (wasOnline) res.write(`data: ${JSON.stringify(snapshot(room, me.id))}\n\n`); else changed(room);
+      if (wasOnline) sendTo(c, room, JSON.stringify(snapshot(room))); else changed(room, false);
       req.on('close', () => {
         clients.delete(c);
         const r = rooms.get(c.code);
         const pl = r && r.players.find((x) => x.id === c.pid);
-        if (pl && !online(r, pl.id)) { pl.offSince = Date.now(); changed(r); }
+        if (pl && !online(r, pl.id)) { pl.offSince = Date.now(); changed(r, false); }
       });
       return;
     }
@@ -428,11 +505,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/healthz') return send(res, 200, 'ok');
     // the page itself, at / and at /ABCD invite links
-    if (p === '/') return serveFile(res, path.join(PUBLIC_DIR, 'index.html'));
+    if (p === '/') return serveFile(req, res, path.join(PUBLIC_DIR, 'index.html'));
     const inv = p.match(/^\/([A-Za-z]{4})\/?$/);
-    if (inv) return serveInvite(res, inv[1].toUpperCase());
+    if (inv) return serveInvite(req, res, inv[1].toUpperCase());
     const file = path.join(PUBLIC_DIR, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
-    if (file.startsWith(PUBLIC_DIR + path.sep)) return serveFile(res, file);
+    if (file.startsWith(PUBLIC_DIR + path.sep)) return serveFile(req, res, file);
     send(res, 404, 'Not found');
   } catch (e) {
     if (e instanceof GameError) return send(res, e.status || 400, { error: e.message });

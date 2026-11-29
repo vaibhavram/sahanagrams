@@ -29,7 +29,14 @@ function useRoom(code, token, onGone) {
     let es, retry, dead = false;
     const open = () => {
       es = new EventSource(`/events?code=${code}&token=${token}`);
-      es.onmessage = (e) => { setRoom(JSON.parse(e.data)); setOnline(true); };
+      // the face-down tile layout comes once per game, before the first state that needs it
+      let layout = null;
+      es.addEventListener('layout', (e) => { layout = JSON.parse(e.data); });
+      es.onmessage = (e) => {
+        const r = JSON.parse(e.data);
+        if (r.game) r.game.layout = layout && layout.seed === r.game.seed ? layout.spots : [];
+        setRoom(r); setOnline(true);
+      };
       es.onerror = () => {
         setOnline(false);
         if (es.readyState !== EventSource.CLOSED) return; // the browser is retrying by itself
@@ -498,7 +505,7 @@ function Game({ room, act }) {
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  const bagEmpty = !g.bag.length;
+  const bagEmpty = !g.bagLeft;
   const paused = !!g.paused && !g.over;
   const myTurn = g.flipper === room.me;
   const flipper = room.players.find((p) => p.id === g.flipper);
@@ -518,7 +525,7 @@ function Game({ room, act }) {
       } else {
         const r = await act('claim', { word, selected });
         setInput(''); setSelected([]);
-        setMsg({ ok: true, text: r.word + '! +' + r.pts + '.' + (g.bag.length ? ' You flip next.' : '') });
+        setMsg({ ok: true, text: r.word + '! +' + r.pts + '.' + (g.bagLeft ? ' You flip next.' : '') });
       }
     } catch (err) {
       setMsg({ ok: false, text: err.message });
@@ -530,7 +537,7 @@ function Game({ room, act }) {
 
   // undo (while paused): only the latest claim, once, while its word is still on the table
   const latestClaim = g.log.find((e) => e.t === 'claim');
-  const canUndo = (e) => e === latestClaim && !e.undone && e.took && allIds.has(e.wid);
+  const canUndo = (e) => e === latestClaim && !e.undone && allIds.has(e.wid);
   const latestWid = latestClaim && !latestClaim.undone ? latestClaim.wid : null; // highlighted in yellow
   const undo = (e) => {
     const who = e.pid === room.me ? 'your' : e.name + '’s';
@@ -585,7 +592,7 @@ function Game({ room, act }) {
       </div>`}
       ${!g.over && html`<section class="tiles" aria-label="Tiles">
         <div class="bag" aria-hidden="true">
-          ${g.bag.map(([x, y, r]) => html`<div style=${`left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${r}deg)`}></div>`)}
+          ${g.layout.slice(g.total - g.bagLeft).map(([x, y, r]) => html`<div style=${`left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${r}deg)`}></div>`)}
         </div>
         <div class=${'pool' + (paused ? ' down' : '')} ref=${poolRef}>
           ${g.pool.map((t) => {

@@ -192,5 +192,5 @@ test('the biggest missed word is the longest word that could have been made but 
   // steals count too, and say which table word they'd have used
   const st2 = setup('R', { a: ['COVE'] });
   R.noteChances(dict, S(), st2.g, st2.players);
-  assert.deepEqual(R.missedWord(st2.g), { word: 'COVER', from: ['COVE'] });
+  assert.deepEqual(R.missedWord(st2.g), { word: 'COVER', mid: 'R', from: ['COVE'] });
 });

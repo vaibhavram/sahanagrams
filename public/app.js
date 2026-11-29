@@ -313,7 +313,7 @@ function Results({ room }) {
     </li>`)}</ol>
     ${g.missed && html`<div class="award"><h3>Biggest missed word</h3>
       <div class="award-row">${tilesOf(g.missed.word)}<span>+${g.missed.word.length - 2}</span></div>
-      <p>Nobody saw it: ${g.missed.from.length ? 'the middle plus ' + g.missed.from.join(' + ') : 'all from the middle'}.</p>
+      <p>Nobody saw it: ${g.missed.mid ? g.missed.mid.split('').join(' ') + ' from the middle' : 'letters from the middle'}${g.missed.from.length ? ' plus ' + g.missed.from.join(' + ') : ''}.</p>
     </div>`}
     ${longest.length > 0 && html`<div class="award"><h3>Longest word</h3>
       ${longest.map((x) => html`<div class="award-row">${tilesOf(x.w.text)}<span>${you(x.p.id, x.p.name)} · ${maxLen} letters</span></div>`)}
@@ -409,6 +409,41 @@ function useClaimAnimation(g) {
   });
 }
 
+// A soft "ding" for each flipped tile, made with Web Audio so there's no sound file.
+// Browsers only allow sound after the person has clicked or typed, so the context is unlocked then.
+let audio = null;
+function unlockAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (!audio) audio = new AC();
+  if (audio.state === 'suspended') audio.resume();
+}
+addEventListener('pointerdown', unlockAudio);
+addEventListener('keydown', unlockAudio);
+function ding() {
+  if (!audio || audio.state !== 'running') return;
+  const t = audio.currentTime;
+  const out = audio.createGain();
+  out.connect(audio.destination);
+  out.gain.setValueAtTime(0.0001, t);
+  out.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+  out.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+  for (const [f, v] of [[1318.5, 1], [2637, 0.35]]) { // E6 with a soft overtone, like a small bell
+    const o = audio.createOscillator(), gv = audio.createGain();
+    o.type = 'sine'; o.frequency.value = f; gv.gain.value = v;
+    o.connect(gv).connect(out);
+    o.start(t); o.stop(t + 0.95);
+  }
+}
+
+function useFlipDing(g) {
+  const last = useRef(g.lastFlip);
+  useEffect(() => {
+    if (g.lastFlip && g.lastFlip !== last.current) ding();
+    last.current = g.lastFlip;
+  }, [g.lastFlip]);
+}
+
 function Game({ room, act }) {
   const g = room.game;
   const s = room.settings;
@@ -418,6 +453,7 @@ function Game({ room, act }) {
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
   useClaimAnimation(g);
+  useFlipDing(g);
 
   // drop selections of words that have moved
   const allIds = new Set(room.players.flatMap((p) => p.words.map((w) => w.id)));

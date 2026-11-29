@@ -50,11 +50,11 @@ Two columns, left 1/3 and right 2/3 (Vaibhav wanted the player panes to get most
   1. Face-down tiles as a loose, randomly rotated cluster at the top.
   2. Revealed tiles scattered loosely in the open area below. Each new tile picks a spot away from the others and keeps it until claimed (`spots` in `Game`, stored as % of the area).
   3. The turn pill ("Your turn: press Enter to flip") and the word bar, bottom left. Pressing Enter with an empty box on your turn flips a tile; there is no separate flip button.
+  4. The play-by-play under the word bar, in a short box that scrolls. It moved here from the right column so the players get the full height.
 - **Right:**
-  1. Every player's words, including yours with "(you)", in one vertical column of cards. This column scrolls by itself, and it matters most as the game goes on.
-  2. The play-by-play under it, in a short box that scrolls.
+  - Every player's words, including yours with "(you)", in one vertical column of cards. The cards take the column's full height and scroll by themselves. Word tiles are kept small (27×30) so late-game tables fit.
 
-Under 860px wide it falls back to one column that scrolls.
+Under 860px wide it falls back to one column that scrolls, with the play-by-play last.
 
 Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bottom edge), banana background (#FFF4CC), ink #2A2010, accent #F5C518, Nunito body text. Keep on-screen text minimal; Vaibhav removed status lines and filler copy.
 

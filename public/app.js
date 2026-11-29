@@ -530,6 +530,15 @@ function Game({ room, act }) {
         </div>`}
         ${msg && html`<p class=${'msg' + (msg.ok ? ' ok' : '')} role="status">${msg.text}</p>`}
       </section>
+
+      <section class="log" aria-labelledby="log-h">
+        <h2 id="log-h">Play by play</h2>
+        <ol>${g.log.map((e) => html`<li key=${e.id} class=${e.undone ? 'undone' : ''}>
+          <span class="txt">${logText(e, room.me)}</span>
+          ${e.undone && html`<span class="note">undone${e.undone.name ? ' by ' + e.undone.name : ''}</span>`}
+          ${paused && canUndo(e) && html`<button type="button" class="undo" onClick=${() => undo(e)}>Undo</button>`}
+        </li>`)}</ol>
+      </section>
     </main>
 
     <section class="right" aria-labelledby="table-h">
@@ -559,15 +568,6 @@ function Game({ room, act }) {
           </section>`;
         })}
       </div>
-
-      <section class="log" aria-labelledby="log-h">
-        <h2 id="log-h">Play by play</h2>
-        <ol>${g.log.map((e) => html`<li key=${e.id} class=${e.undone ? 'undone' : ''}>
-          <span class="txt">${logText(e, room.me)}</span>
-          ${e.undone && html`<span class="note">undone${e.undone.name ? ' by ' + e.undone.name : ''}</span>`}
-          ${paused && canUndo(e) && html`<button type="button" class="undo" onClick=${() => undo(e)}>Undo</button>`}
-        </li>`)}</ol>
-      </section>
     </section>
   </div>`;
 }

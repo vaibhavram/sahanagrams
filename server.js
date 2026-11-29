@@ -82,6 +82,7 @@ function snapshot(room, pid) {
       lastFlip: g.lastFlip,
       over: g.over,
       endNote: g.endNote,
+      bigSwing: g.bigSwing || null,
       log: g.log,
     },
   };

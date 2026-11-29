@@ -159,3 +159,21 @@ test('the game ends when the bag is empty and nothing can be made', () => {
   R.endCheck(dict, S(), st2.g, st2.players);
   assert.equal(st2.g.over, false);
 });
+
+test('the biggest swing counts what the stealer gains plus what the victim loses, and undo restores it', () => {
+  const st = setup('OXIE', { a: ['DID'], b: [] });
+  R.commit(st.g, st.players, 'b', claim(S(), st, 'DIOXIDE'));      // b steals DID (+1) to make DIOXIDE (+5)
+  assert.equal(st.g.bigSwing.swing, 6);
+  assert.deepEqual(st.g.bigSwing.from.map((f) => f.text), ['DID']);
+  assert.equal(R.swing('a', 4, [{ pid: 'a', text: 'COVE' }]), 2);   // growing your own word only counts the gain
+  const st2 = setup('R', { a: ['COVE'] });
+  R.commit(st2.g, st2.players, 'a', claim(S(), st2, 'COVER'));
+  assert.equal(st2.g.bigSwing.swing, 1);
+  st2.g.paused = { pid: 'a', name: 'a' };
+  R.undoClaim(st2.g, st2.players, st2.g.log[0].id, 'a');
+  assert.equal(st2.g.bigSwing, null);                                // undoing it takes the award away
+  // grabs from the middle never count as a swing
+  const st3 = setup('CAT', { a: [] });
+  R.commit(st3.g, st3.players, 'a', claim(S(), st3, 'CAT'));
+  assert.equal(st3.g.bigSwing, undefined);
+});

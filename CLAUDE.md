@@ -37,6 +37,13 @@ Undo (only while paused): only the latest claim, once, gets an Undo button in th
 
 Pause: anyone in the game can pause or resume, with the Pause button or Space (it works inside the word bar too, since words never contain spaces). Key hints (Enter, Space) show under the word bar, except on touch-only devices. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words.
 
+End of game (Vaibhav's request): the left column swaps the tiles and word bar for a results panel (`Results` in `public/app.js`).
+- Leaderboard: every player with place, word count and points. Ties share a place.
+- Longest word on the final table, with whoever holds it. Every word tied for longest is shown.
+- Biggest swing: the steal that moved the scores most, counted as the claimer's gain plus what others lost. Stealing DID (+1) to make DIOXIDE (+5) is a 6-point swing; extending your own word counts only the gain. Grabs from the middle never count.
+  - `game.bigSwing` is kept up to date by `commit` (`swing()` in `lib/rules.js`), because the play by play only keeps 40 entries.
+  - Each claim log entry stores `prevSwing` so undo can put the previous swing back.
+
 ## Screens and flow
 
 Home (enter name → start a game, or join with a 4-letter code) → Settings (host only) → Lobby (big code tiles, copy invite, player list, settings summary; host starts the game, guests wait) → Game → back to lobby.

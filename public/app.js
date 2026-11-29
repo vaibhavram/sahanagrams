@@ -292,6 +292,35 @@ function logText(e, me) {
   return who + (mine ? ' turned ' : ' stole ') + parts.join(' + ') + (mine ? ' into ' : ' to make ') + e.word + ` (+${e.pts})`;
 }
 
+const tilesOf = (text) => html`<span class="mini">${text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>`;
+
+// End of game: the leaderboard, the longest word on the table, and the steal that moved the scores most.
+function Results({ room }) {
+  const g = room.game;
+  const you = (pid, name) => (pid === room.me ? 'You' : name);
+  const board = room.players.map((p) => ({ p, pts: score(p) })).sort((a, b) => b.pts - a.pts);
+  const rank = (i) => board.findIndex((r) => r.pts === board[i].pts) + 1; // ties share a place
+  const all = room.players.flatMap((p) => p.words.map((w) => ({ p, w })));
+  const maxLen = Math.max(0, ...all.map((x) => x.w.text.length));
+  const longest = all.filter((x) => x.w.text.length === maxLen);
+  const sw = g.bigSwing;
+  const fromText = sw && sw.from.map((f) => (f.pid === sw.pid ? (sw.pid === room.me ? 'your own ' : 'their own ') : f.pid === room.me ? 'your ' : f.name + '’s ') + f.text).join(' + ');
+  return html`<section class="results" role="status" aria-labelledby="results-h">
+    <div class="results-head"><h2 id="results-h">Game over</h2><p>${winnerText(room)}</p></div>
+    <ol class="board">${board.map((r, i) => html`<li key=${r.p.id} class=${rank(i) === 1 && r.pts > 0 ? 'top' : ''}>
+      <span class="place">${rank(i)}</span><span class="who">${r.p.name}${r.p.id === room.me ? ' (you)' : ''}</span>
+      <span class="n">${r.p.words.length} ${r.p.words.length === 1 ? 'word' : 'words'}</span><b>${r.pts}<small> pts</small></b>
+    </li>`)}</ol>
+    ${longest.length > 0 && html`<div class="award"><h3>Longest word</h3>
+      ${longest.map((x) => html`<div class="award-row">${tilesOf(x.w.text)}<span>${you(x.p.id, x.p.name)} · ${maxLen} letters</span></div>`)}
+    </div>`}
+    ${sw && html`<div class="award"><h3>Biggest swing</h3>
+      <div class="award-row">${sw.from.map((f) => tilesOf(f.text))}<span class="arrow">→</span>${tilesOf(sw.word)}</div>
+      <p>${you(sw.pid, sw.name)} turned ${fromText} into ${sw.word}: a ${sw.swing}-point swing.</p>
+    </div>`}
+  </section>`;
+}
+
 function winnerText(room) {
   const ps = room.players;
   const scores = ps.map(score);
@@ -493,12 +522,12 @@ function Game({ room, act }) {
 
   return html`<div class="game">
     <main class="left">
-      ${g.over && html`<div class="over" role="status"><b>Game over</b><span>${winnerText(room)}</span></div>`}
+      ${g.over && html`<${Results} room=${room} />`}
       ${paused && html`<div class="over" role="status"><b>Paused</b>
         <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some(canUndo) ? ' A word shouldn’t count? Undo it in the play by play.' : ''}</span>
         <button type="button" class="btn primary sm resume" onClick=${() => act('resume').catch((e) => setMsg({ ok: false, text: e.message }))}>Resume</button>
       </div>`}
-      <section class="tiles" aria-label="Tiles">
+      ${!g.over && html`<section class="tiles" aria-label="Tiles">
         <div class="bag" aria-hidden="true">
           ${g.bag.map(([x, y, r]) => html`<div style=${`left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${r}deg)`}></div>`)}
         </div>
@@ -513,9 +542,9 @@ function Game({ room, act }) {
           <p class=${'turn' + (canFlip ? ' mine' : '')}>${turnText}</p>
           ${bagEmpty && !g.over && html`<button type="button" class="btn ghost" onClick=${() => act('end').catch((e) => setMsg({ ok: false, text: e.message }))}>Nobody can make a word? End it</button>`}
         </div>
-      </section>
+      </section>`}
 
-      <section class="claim" aria-labelledby="claim-h">
+      ${!g.over && html`<section class="claim" aria-labelledby="claim-h">
         <h2 id="claim-h" class="sr">Call a word</h2>
         ${selNames.length > 0 && html`<p class="stealing"><b>Stealing:</b> ${selNames.join(' + ')}</p>`}
         <form class="bar" onSubmit=${submit}>
@@ -529,7 +558,7 @@ function Game({ room, act }) {
           <span><kbd>␣ Space</kbd>${paused ? 'resume' : 'pause'}</span>
         </div>`}
         ${msg && html`<p class=${'msg' + (msg.ok ? ' ok' : '')} role="status">${msg.text}</p>`}
-      </section>
+      </section>`}
 
       <section class="log" aria-labelledby="log-h">
         <h2 id="log-h">Play by play</h2>

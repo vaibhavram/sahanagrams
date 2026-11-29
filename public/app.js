@@ -635,7 +635,7 @@ function Game({ room, act }) {
             <div class="player-head">
               <div>
                 <h3>${p.name}${p.id === room.me ? ' (you)' : ''}</h3>
-                ${flipping && html`<span class="badge">Flipping</span>`}
+                ${flipping && html`<span class="turn-dot" role="img" aria-label="Flipping" title="Their turn to flip"></span>`}
                 ${p.left && html`<span class="badge dim">Left</span>`}
               </div>
               <span class="score">${score(p)}<small> pts</small></span>

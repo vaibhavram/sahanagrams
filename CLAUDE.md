@@ -39,6 +39,8 @@ Sound: every flipped tile plays a short bell "ding" (`ding()` in `public/app.js`
 
 Game header (right side): sound toggle, pause/resume as pause and play icons, then Back to lobby (host) or Leave. The game code isn't shown during the game (Vaibhav removed it); it's in the lobby.
 
+Turn indicator: an orange dot next to the flipper's name in their card (Vaibhav's choice, replacing a "Flipping" badge).
+
 Highlights: the most recently flipped tile and the most recently made word (not undone) have yellow tiles.
 
 Pause: anyone in the game can pause or resume, with the Pause button or Space (it works inside the word bar too, since words never contain spaces). Key hints (Enter, Space) show under the word bar, except on touch-only devices. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words.

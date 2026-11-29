@@ -164,6 +164,8 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .player-head > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .player h3 { margin: 0; font: 700 18px Fredoka, sans-serif; }
 .badge { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--accent); color: var(--ink); }
+/* whose turn it is to flip */
+.turn-dot { width: 12px; height: 12px; border-radius: 50%; background: #F2851F; box-shadow: 0 0 0 3px rgba(242,133,31,.22); flex: none; }
 .badge.dim { background: var(--line); color: var(--muted); }
 .score { font: 700 22px Fredoka, sans-serif; }
 .score small { font-size: 14px; font-weight: 600; color: var(--muted); }

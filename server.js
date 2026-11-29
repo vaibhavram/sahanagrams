@@ -389,6 +389,17 @@ async function serveFile(res, file) {
   } catch { send(res, 404, 'Not found'); }
 }
 
+// Invite links get their own link-preview title ("Join my Sahanagrams game · ABCD").
+async function serveInvite(res, code) {
+  try {
+    const page = (await fsp.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8'))
+      .replace('<meta property="og:title" content="Sahanagrams">', `<meta property="og:title" content="Join my Sahanagrams game · ${code}">`)
+      .replace('<meta property="og:url" content="https://sahanagrams.vaibhavramamoorthy.com/">', `<meta property="og:url" content="https://sahanagrams.vaibhavramamoorthy.com/${code}">`);
+    res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' });
+    res.end(page);
+  } catch { send(res, 404, 'Not found'); }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
@@ -417,7 +428,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/healthz') return send(res, 200, 'ok');
     // the page itself, at / and at /ABCD invite links
-    if (p === '/' || /^\/[A-Za-z]{4}\/?$/.test(p)) return serveFile(res, path.join(PUBLIC_DIR, 'index.html'));
+    if (p === '/') return serveFile(res, path.join(PUBLIC_DIR, 'index.html'));
+    const inv = p.match(/^\/([A-Za-z]{4})\/?$/);
+    if (inv) return serveInvite(res, inv[1].toUpperCase());
     const file = path.join(PUBLIC_DIR, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
     if (file.startsWith(PUBLIC_DIR + path.sep)) return serveFile(res, file);
     send(res, 404, 'Not found');

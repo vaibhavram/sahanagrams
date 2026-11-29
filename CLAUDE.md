@@ -104,6 +104,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
 - Prototype pieces that changed:
   - Bots are a testing tool. The host adds or removes them in the lobby, and they count toward the two-player minimum. They run on the server's clock: they flip on their turn after 2.2 s and call everyday words or steals. Each bot has a strength (Easy/Normal/Hard, Normal to start), set with a toggle on its chip in the lobby. Strength is how often the bot calls a word (`BOT_RATE`). Vaibhav moved this out of the create-game settings.
   - Invites are real links (`/ABCD`).
+  - Link previews (iMessage, Messenger…): Open Graph tags in `public/index.html` point at `public/og.png` (1200×630). `serveInvite` in `server.js` changes the preview title for `/ABCD` links to "Join my Sahanagrams game · ABCD". The image and `apple-touch-icon.png` are drawn in `scripts/og/og.html` and rendered by `scripts/og/render.mjs` (puppeteer-core + Chrome).
   - The host's "Back to lobby" moves everyone. Guests get "Leave" instead, and their words stay on the table.
   - Joining with an offline player's name takes that seat back.
   - An offline flipper is skipped after 8 s.

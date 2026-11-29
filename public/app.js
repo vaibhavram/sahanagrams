@@ -8,7 +8,7 @@ const ls = {
 const tokKey = (code) => 'sg:tok:' + code;
 const FULL = { A:13,B:3,C:3,D:6,E:18,F:3,G:4,H:3,I:12,J:2,K:2,L:5,M:3,N:8,O:11,P:3,Q:2,R:9,S:6,T:9,U:6,V:3,W:3,X:2,Y:3,Z:2 };
 const bagSize = (bag) => Object.values(FULL).reduce((a, n) => a + (bag === 'half' ? Math.max(1, Math.round(n / 2)) : n), 0);
-const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, bag: 'full', autoFlip: 0, botSpeed: 'normal' };
+const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, bag: 'full', autoFlip: 0 };
 const ROT = [-4, 3, -2, 4, -3, 2, -4, 3, -2, 4, -3];
 const score = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
 const codeFromPath = () => { const m = location.pathname.match(/^\/([A-Za-z]{4})\/?$/); return m ? m[1].toUpperCase() : ''; };
@@ -117,6 +117,8 @@ function App() {
     body = html`<${Game} room=${room} act=${act} />`;
   }
 
+  const [sound, setSound] = useState(soundOn);
+  const toggleSound = () => { const on = !sound; setSoundOn(on); setSound(on); if (on) unlockAudio(); };
   const isHost = inRoom && room.hostId === room.me;
   const inGame = inRoom && room.phase === 'game' && !creating;
   const backToLobby = () => { if (room.game.over || confirm('End this game for everyone and go back to the lobby?')) act('lobby').catch(() => {}); };
@@ -128,8 +130,10 @@ function App() {
         ${'SAHANAGRAMS'.split('').map((c, i) => html`<span aria-hidden="true" style=${`transform:rotate(${ROT[i]}deg)`}>${c}</span>`)}
       </h1>
       ${inGame && html`<div class="head-right">
-        <span class="pill-code">Game ${room.code}</span>
-        ${!room.game.over && html`<button type="button" class="btn sm" onClick=${() => act(room.game.paused ? 'resume' : 'pause').catch(() => {})}>${room.game.paused ? 'Resume' : 'Pause'}</button>`}
+        <button type="button" class=${'btn sm icon' + (sound ? '' : ' muted')} aria-pressed=${sound ? 'true' : 'false'}
+          aria-label=${sound ? 'Sound on (turn off)' : 'Sound off (turn on)'} title=${sound ? 'Sound on' : 'Sound off'} onClick=${toggleSound}>${sound ? ICON.soundOn : ICON.soundOff}</button>
+        ${!room.game.over && html`<button type="button" class="btn sm icon" aria-label=${room.game.paused ? 'Resume' : 'Pause'} title=${room.game.paused ? 'Resume (Space)' : 'Pause (Space)'}
+          onClick=${() => act(room.game.paused ? 'resume' : 'pause').catch(() => {})}>${room.game.paused ? ICON.play : ICON.pause}</button>`}
         ${isHost ? html`<button type="button" class="btn sm" onClick=${backToLobby}>Back to lobby</button>`
                  : html`<button type="button" class="btn sm" onClick=${leaveGame}>Leave</button>`}
       </div>`}
@@ -200,13 +204,6 @@ function Settings({ s, set, label, onBack, onSave }) {
         <option value="0">Never</option><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option>
       </select>
     </div>
-    <fieldset><legend>Bot speed <span class="ex">(if you add bots for testing)</span></legend>
-      <div class="opts">
-        ${o('botspeed', 'botSpeed', 'relaxed', 'Relaxed')}
-        ${o('botspeed', 'botSpeed', 'normal', 'Normal')}
-        ${o('botspeed', 'botSpeed', 'quick', 'Quick')}
-      </div>
-    </fieldset>
     <div class="actions">
       <button type="button" class="btn" onClick=${onBack}>Back</button>
       <button type="button" class="btn primary" onClick=${onSave}>${label}</button>
@@ -224,11 +221,20 @@ function settingLines(s, hasBots) {
     (s.bag === 'half' ? 'Half bag, ' : 'Full bag, ') + bagSize(s.bag) + ' tiles',
     s.autoFlip ? 'Auto-flip after ' + s.autoFlip + ' seconds' : 'No auto-flip',
   ];
-  if (hasBots) lines.push({ relaxed: 'Relaxed', normal: 'Normal', quick: 'Quick' }[s.botSpeed || 'normal'] + ' bots');
   return lines;
 }
 
+// header icons (inline SVG, drawn in the text colour)
+const svg = (body) => html`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">${body}</svg>`;
+const ICON = {
+  pause: svg(html`<rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" />`),
+  play: svg(html`<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />`),
+  soundOn: svg(html`<path d="M4 9h3.5L12 5v14l-4.5-4H4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />`),
+  soundOff: svg(html`<path d="M4 9h3.5L12 5v14l-4.5-4H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />`),
+};
+
 // ───────────────────────── lobby
+const STRENGTHS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]; // bots, set one by one
 function Lobby({ room, onLeave, onEdit, act }) {
   const [copied, setCopied] = useState('');
   const [err, setErr] = useState('');
@@ -244,6 +250,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
   const start = () => act('start').catch((e) => setErr(e.message));
   const addBot = () => { setErr(''); act('addBot').catch((e) => setErr(e.message)); };
   const removeBot = (id) => act('removeBot', { id }).catch((e) => setErr(e.message));
+  const setStrength = (id, strength) => act('botStrength', { id, strength }).catch((e) => setErr(e.message));
   return html`<section class="card" aria-labelledby="lobby-h">
     <div class="lobby-code">
       <h2 id="lobby-h">Game code</h2>
@@ -258,6 +265,11 @@ function Lobby({ room, onLeave, onEdit, act }) {
       <ul class="people">
         ${people.map((p) => html`<li key=${p.id} class=${(p.id === room.me ? 'me' : '') + (p.online ? '' : ' off')}>
           ${p.name}${p.id === room.me ? ' (you)' : ''}${p.id === room.hostId && html`<span class="tag">Host</span>`}
+          ${p.bot && isHost && html`<span class="strength" role="radiogroup" aria-label=${p.name + ' strength'}>
+            ${STRENGTHS.map(([v, label]) => html`<button type="button" role="radio" aria-checked=${p.strength === v ? 'true' : 'false'}
+              class=${p.strength === v ? 'on' : ''} onClick=${() => setStrength(p.id, v)}>${label}</button>`)}
+          </span>`}
+          ${p.bot && !isHost && html`<span class="tag dim">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
           ${p.bot && isHost && html`<button type="button" class="chip-x" aria-label=${'Remove ' + p.name} onClick=${() => removeBot(p.id)}>×</button>`}
         </li>`)}
         ${isHost && people.length < 8 && html`<li class="add"><button type="button" onClick=${addBot}>+ Add bot</button></li>`}
@@ -412,6 +424,9 @@ function useClaimAnimation(g) {
 // A soft "ding" for each flipped tile, made with Web Audio so there's no sound file.
 // Browsers only allow sound after the person has clicked or typed, so the context is unlocked then.
 let audio = null;
+// Each browser remembers whether sound is on (it starts on).
+let soundOn = localStorage.getItem('sg:sound') !== 'off';
+function setSoundOn(on) { soundOn = on; try { localStorage.setItem('sg:sound', on ? 'on' : 'off'); } catch {} }
 function unlockAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
@@ -421,7 +436,7 @@ function unlockAudio() {
 addEventListener('pointerdown', unlockAudio);
 addEventListener('keydown', unlockAudio);
 function ding() {
-  if (!audio || audio.state !== 'running') return;
+  if (!soundOn || !audio || audio.state !== 'running') return;
   const t = audio.currentTime;
   const out = audio.createGain();
   out.connect(audio.destination);

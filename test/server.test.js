@@ -123,7 +123,7 @@ test('create, join, play, and a race for the same tiles', async () => {
 });
 
 test('the host can add bots, which flip and call words by themselves', async () => {
-  const a = await post('create', { name: 'Solo', settings: { botSpeed: 'quick' } });
+  const a = await post('create', { name: 'Solo' });
   const g = await post('join', { name: 'Guest', code: a.code });
   assert.equal((await post('addBot', { code: a.code, token: g.token })).status, 400); // host only
   assert.equal((await post('addBot', { code: a.code, token: a.token })).status, 200);
@@ -132,6 +132,12 @@ test('the host can add bots, which flip and call words by themselves', async () 
   const bots = s.players.filter((p) => p.bot);
   assert.deepEqual(bots.map((p) => p.name), ['Bot 1', 'Bot 2']);
   assert.ok(bots.every((p) => p.online));
+  assert.ok(bots.every((p) => p.strength === 'normal'));              // bots start at normal strength
+  assert.equal((await post('botStrength', { code: a.code, token: g.token, id: bots[0].id, strength: 'hard' })).status, 400); // host only
+  assert.equal((await post('botStrength', { code: a.code, token: a.token, id: bots[0].id, strength: 'silly' })).status, 400);
+  assert.equal((await post('botStrength', { code: a.code, token: a.token, id: bots[0].id, strength: 'hard' })).status, 200);
+  s = await state(a.code, a.token);
+  assert.equal(s.players.find((p) => p.id === bots[0].id).strength, 'hard');
   await post('removeBot', { code: a.code, token: a.token, id: bots[1].id });
   await post('leave', { code: a.code, token: g.token });
   s = await state(a.code, a.token);

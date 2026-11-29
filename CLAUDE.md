@@ -21,7 +21,7 @@ A Bananagrams variant invented by Vaibhav and friends, named after their friend 
 
 ## Host settings (more coming after playtesting)
 
-Words allowed (everyday or full list) · shortest word (3/4/5) · block plurals and tenses (on/off) · block related forms (on/off) · bag (full 144 or half 79) · auto-flip if the flipper stalls (off/10/20/30 s) · bot speed (relaxed/normal/quick).
+Words allowed (everyday or full list) · shortest word (3/4/5) · block plurals and tenses (on/off) · block related forms (on/off) · bag (full 144 or half 79) · auto-flip if the flipper stalls (off/10/20/30 s). Bot strength isn't a game setting: each bot has its own (below).
 
 Claim animation (`useClaimAnimation` in `public/app.js`): every player sees it for every claim.
 - Grab from the middle: the tiles fly from the pool into the new word.
@@ -35,7 +35,9 @@ Undo (only while paused): only the latest claim, once, gets an Undo button in th
 - The log line stays, crossed out with "undone by X".
 - Claim log entries store `took` (the pool tiles) and `prevFlipper` for this.
 
-Sound: every flipped tile plays a short bell "ding" (`ding()` in `public/app.js`, made with Web Audio, no sound file). It only plays after the person has clicked or pressed a key on the page, because browsers require that.
+Sound: every flipped tile plays a short bell "ding" (`ding()` in `public/app.js`, made with Web Audio, no sound file). It only plays after the person has clicked or pressed a key on the page, because browsers require that. A speaker button in the game header turns sound off or on for that browser (`sg:sound` in localStorage).
+
+Game header (right side): sound toggle, pause/resume as pause and play icons, then Back to lobby (host) or Leave. The game code isn't shown during the game (Vaibhav removed it); it's in the lobby.
 
 Highlights: the most recently flipped tile and the most recently made word (not undone) have yellow tiles.
 
@@ -98,7 +100,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
 - `public/app.js`: the UI, using vendored Preact + htm with no build step. `public/styles.css` keeps the prototype's look.
 - `test/`: run with `npm test`. The rules tests use the examples above. A server test plays a two-player game over HTTP, including two players claiming the same tiles at once.
 - Prototype pieces that changed:
-  - Bots are a testing tool. The host adds or removes them in the lobby, and they count toward the two-player minimum. They run on the server's clock: they flip on their turn after 2.2 s and call everyday words or steals. The host sets their speed (relaxed/normal/quick, the "Bot speed" setting).
+  - Bots are a testing tool. The host adds or removes them in the lobby, and they count toward the two-player minimum. They run on the server's clock: they flip on their turn after 2.2 s and call everyday words or steals. Each bot has a strength (Easy/Normal/Hard, Normal to start), set with a toggle on its chip in the lobby. Strength is how often the bot calls a word (`BOT_RATE`). Vaibhav moved this out of the create-game settings.
   - Invites are real links (`/ABCD`).
   - The host's "Back to lobby" moves everyone. Guests get "Leave" instead, and their words stay on the table.
   - Joining with an offline player's name takes that seat back.

@@ -73,7 +73,7 @@ function snapshot(room, pid) {
     hostId: room.hostId,
     phase: room.phase,
     settings: room.settings,
-    players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, online: online(room, p.id) })),
+    players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, strength: p.bot ? p.strength || 'normal' : undefined, online: online(room, p.id) })),
     game: g && {
       bag: g.bag.map((t) => [t.x, t.y, t.r]), // positions only, never the letters
       pool: g.paused ? g.pool.map((t) => ({ id: t.id, ch: '', rot: t.rot })) : g.pool, // face down while paused
@@ -192,7 +192,18 @@ const ACTIONS = {
     const taken = new Set(room.players.map((p) => p.name.toLowerCase()));
     let n = 1;
     while (taken.has('bot ' + n)) n++;
-    room.players.push({ id: pidGen(), token: token(), name: 'Bot ' + n, words: [], bot: true });
+    room.players.push({ id: pidGen(), token: token(), name: 'Bot ' + n, words: [], bot: true, strength: 'normal' });
+    changed(room);
+  },
+
+  botStrength(b) {
+    const { room, me } = auth(b);
+    needHost(room, me);
+    if (room.phase !== 'lobby') fail('Bots can only be changed in the lobby.');
+    const bot = room.players.find((p) => p.bot && p.id === b.id);
+    if (!bot) fail('That bot isn’t in this game.');
+    if (!Object.hasOwn(BOT_RATE, b.strength)) fail('Bots can be easy, normal or hard.');
+    bot.strength = b.strength;
     changed(room);
   },
 
@@ -310,14 +321,13 @@ const ACTIONS = {
 
 // ───────────────────────── bots (ported from the prototype): flip on their turn, call everyday words and steals
 const BOT_FLIP_MS = 2200;
-const BOT_RATE = { relaxed: 0.02, normal: 0.05, quick: 0.12 }; // chance per bot per tick of calling a word
+const BOT_RATE = { easy: 0.02, normal: 0.05, hard: 0.12 }; // each bot's chance per tick of calling a word (set per bot in the lobby)
 
 function botTurn(room, now) {
   const g = room.game;
   if (now - g.lastAction < 1200 || !g.pool.length) return false;
-  const rate = BOT_RATE[room.settings.botSpeed] ?? BOT_RATE.normal;
   for (const bot of room.players) {
-    if (!bot.bot || bot.left || Math.random() >= rate) continue;
+    if (!bot.bot || bot.left || Math.random() >= (BOT_RATE[bot.strength] ?? BOT_RATE.normal)) continue;
     const moves = R.scan(dict, room.settings, g, room.players, { commonOnly: true, limit: 25, random: true });
     if (!moves.length) return false;
     moves.sort((x, y) => y.word.length - x.word.length);

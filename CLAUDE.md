@@ -35,10 +35,13 @@ Undo (only while paused): only the latest claim, once, gets an Undo button in th
 - The log line stays, crossed out with "undone by X".
 - Claim log entries store `took` (the pool tiles) and `prevFlipper` for this.
 
+Highlights: the most recently flipped tile and the most recently made word (not undone) have yellow tiles.
+
 Pause: anyone in the game can pause or resume, with the Pause button or Space (it works inside the word bar too, since words never contain spaces). Key hints (Enter, Space) show under the word bar, except on touch-only devices. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words.
 
 End of game (Vaibhav's request): the left column swaps the tiles and word bar for a results panel (`Results` in `public/app.js`).
 - Leaderboard: every player with place, word count and points. Ties share a place.
+- Biggest missed word (right under the leaderboard): the longest everyday word that could have been made at some point but never was. After every flip the server scans for words makeable from the middle, or the middle plus one table word (`noteChances`, about 50 ms at worst), and keeps the 30 longest. `game.made` lists claimed words (undo takes a word back out). It's only sent once the game is over, so it can't be used as a hint.
 - Longest word on the final table, with whoever holds it. Every word tied for longest is shown.
 - Biggest swing: the steal that moved the scores most, counted as the claimer's gain plus what others lost. Stealing DID (+1) to make DIOXIDE (+5) is a 6-point swing; extending your own word counts only the gain. Grabs from the middle never count.
   - `game.bigSwing` is kept up to date by `commit` (`swing()` in `lib/rules.js`), because the play by play only keeps 40 entries.

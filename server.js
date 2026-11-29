@@ -83,6 +83,7 @@ function snapshot(room, pid) {
       over: g.over,
       endNote: g.endNote,
       bigSwing: g.bigSwing || null,
+      missed: g.over ? R.missedWord(g) : null, // only at the end, so it's no hint
       log: g.log,
     },
   };
@@ -122,6 +123,7 @@ function doFlip(room, byId) {
   const g = room.game;
   R.flip(g);
   g.flipper = nextFlipper(room, byId);
+  R.noteChances(dict, room.settings, g, room.players);
   R.endCheck(dict, room.settings, g, room.players);
 }
 

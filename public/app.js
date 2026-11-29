@@ -311,12 +311,16 @@ function Results({ room }) {
       <span class="place">${rank(i)}</span><span class="who">${r.p.name}${r.p.id === room.me ? ' (you)' : ''}</span>
       <span class="n">${r.p.words.length} ${r.p.words.length === 1 ? 'word' : 'words'}</span><b>${r.pts}<small> pts</small></b>
     </li>`)}</ol>
+    ${g.missed && html`<div class="award"><h3>Biggest missed word</h3>
+      <div class="award-row">${tilesOf(g.missed.word)}<span>+${g.missed.word.length - 2}</span></div>
+      <p>Nobody saw it: ${g.missed.from.length ? 'the middle plus ' + g.missed.from.join(' + ') : 'all from the middle'}.</p>
+    </div>`}
     ${longest.length > 0 && html`<div class="award"><h3>Longest word</h3>
       ${longest.map((x) => html`<div class="award-row">${tilesOf(x.w.text)}<span>${you(x.p.id, x.p.name)} · ${maxLen} letters</span></div>`)}
     </div>`}
     ${sw && html`<div class="award"><h3>Biggest swing</h3>
       <div class="award-row">${sw.from.map((f) => tilesOf(f.text))}<span class="arrow">→</span>${tilesOf(sw.word)}</div>
-      <p>${you(sw.pid, sw.name)} turned ${fromText} into ${sw.word}: a ${sw.swing}-point swing.</p>
+      <p>${you(sw.pid, sw.name)} turned ${fromText} into ${sw.word}: ${/^(8|11|18)$|^8/.test(String(sw.swing)) ? 'an' : 'a'} ${sw.swing}-point swing.</p>
     </div>`}
   </section>`;
 }
@@ -476,6 +480,7 @@ function Game({ room, act }) {
   // undo (while paused): only the latest claim, once, while its word is still on the table
   const latestClaim = g.log.find((e) => e.t === 'claim');
   const canUndo = (e) => e === latestClaim && !e.undone && e.took && allIds.has(e.wid);
+  const latestWid = latestClaim && !latestClaim.undone ? latestClaim.wid : null; // highlighted in yellow
   const undo = (e) => {
     const who = e.pid === room.me ? 'your' : e.name + '’s';
     if (!confirm(`Undo ${who} ${e.word}? Its tiles go back where they came from.`)) return;
@@ -521,7 +526,7 @@ function Game({ room, act }) {
     : (flipper ? flipper.name : 'Someone') + ' is about to flip…';
 
   return html`<div class="game">
-    <main class="left">
+    <main class=${'left' + (g.over ? ' done' : '')}>
       ${g.over && html`<${Results} room=${room} />`}
       ${paused && html`<div class="over" role="status"><b>Paused</b>
         <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some(canUndo) ? ' A word shouldn’t count? Undo it in the play by play.' : ''}</span>
@@ -587,7 +592,7 @@ function Game({ room, act }) {
             <div class="words">
               ${p.words.map((w) => {
                 const on = selected.includes(w.id);
-                return html`<button type="button" key=${w.id} data-wid=${w.id} class=${'word' + (on ? ' on' : '')} disabled=${g.over || paused} aria-pressed=${on ? 'true' : 'false'}
+                return html`<button type="button" key=${w.id} data-wid=${w.id} class=${'word' + (on ? ' on' : '') + (w.id === latestWid ? ' latest' : '')} disabled=${g.over || paused} aria-pressed=${on ? 'true' : 'false'}
                   aria-label=${(on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)} onClick=${() => toggle(w.id)}>
                   <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
                 </button>`;

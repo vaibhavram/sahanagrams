@@ -177,3 +177,20 @@ test('the biggest swing counts what the stealer gains plus what the victim loses
   R.commit(st3.g, st3.players, 'a', claim(S(), st3, 'CAT'));
   assert.equal(st3.g.bigSwing, undefined);
 });
+
+test('the biggest missed word is the longest word that could have been made but never was', () => {
+  const st = setup('ENTRACS', { a: [] });
+  R.noteChances(dict, S(), st.g, st.players);
+  const first = R.missedWord(st.g);
+  assert.equal(first.word.length, 7);                                // e.g. CANTERS / NECTARS / TRANCES
+  R.commit(st.g, st.players, 'a', claim(S(), st, first.word));
+  const next = R.missedWord(st.g);
+  assert.notEqual(next.word, first.word);                            // made words don't count as missed
+  st.g.paused = { pid: 'a', name: 'a' };
+  R.undoClaim(st.g, st.players, st.g.log[0].id, 'a');
+  assert.equal(R.missedWord(st.g).word, first.word);                 // an undone word was never really made
+  // steals count too, and say which table word they'd have used
+  const st2 = setup('R', { a: ['COVE'] });
+  R.noteChances(dict, S(), st2.g, st2.players);
+  assert.deepEqual(R.missedWord(st2.g), { word: 'COVER', from: ['COVE'] });
+});

@@ -45,7 +45,7 @@ Home (enter name → start a game, or join with a 4-letter code) → Settings (h
 
 It fits a laptop window (checked at 1440×790 and 1280×720) with no page scrolling.
 
-Two columns:
+Two columns, left 1/3 and right 2/3 (Vaibhav wanted the player panes to get most of the room):
 - **Left:**
   1. Face-down tiles as a loose, randomly rotated cluster at the top.
   2. Revealed tiles scattered loosely in the open area below. Each new tile picks a spot away from the others and keeps it until claimed (`spots` in `Game`, stored as % of the area).

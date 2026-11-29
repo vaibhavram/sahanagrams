@@ -590,7 +590,6 @@ function Game({ room, act }) {
                 return html`<button type="button" key=${w.id} data-wid=${w.id} class=${'word' + (on ? ' on' : '')} disabled=${g.over || paused} aria-pressed=${on ? 'true' : 'false'}
                   aria-label=${(on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)} onClick=${() => toggle(w.id)}>
                   <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
-                  <span class="pts">+${w.text.length - 2}</span>
                 </button>`;
               })}
             </div>

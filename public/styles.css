@@ -264,11 +264,12 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 }
 
 /* watching instead of playing */
-/* game code box with Join (the main action, and what Enter does) over a smaller Spectate; the pair is as tall as the box */
-.join-row { align-items: stretch; }
-.join-row .input.code { height: auto; font-size: 28px; }
-.join-actions { flex: none; display: flex; flex-direction: column; gap: 8px; width: 128px; }
-.join-actions .btn.primary { min-height: 50px; padding: 0 16px; }
+/* game code box beside Join (the main action, and what Enter does), as tall as it; a smaller Spectate under Join */
+.join-row { display: grid; grid-template-columns: minmax(0, 1fr) 128px; column-gap: 8px; row-gap: 10px; }
+.join-row .input.code { height: 50px; grid-row: 1; grid-column: 1; }
+.join-actions { display: contents; }
+.join-actions .btn.primary { grid-row: 1; grid-column: 2; min-height: 50px; height: 50px; padding: 0 16px; }
+.join-actions .spectate { grid-row: 2; grid-column: 2; }
 .spectate { min-height: 30px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font-weight: 800; font-size: 13px; cursor: pointer; }
 .spectate:hover { background: var(--soft); }
 .linkish { background: none; border: 0; padding: 0; font: inherit; font-weight: 800; color: var(--ink); text-decoration: underline; cursor: pointer; }

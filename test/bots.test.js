@@ -132,13 +132,13 @@ test('after calling a word, a bot rests before it can call another', () => {
 });
 
 test('a bot considers only a few of the words that just became possible; the rest go unnoticed', () => {
-  const words = ['CAT', 'DOG', 'EMU', 'GNU', 'YAK', 'OWL'].map((w) => ({ ...move(w), shape: R.moveShape(move(w)) }));
-  for (const [lv, n] of [['easy', 1], ['normal', 2], ['hard', 3]]) {
+  const words = ['CAT', 'DOG', 'EMU', 'GNU', 'YAK', 'OWL', 'ELK', 'APE', 'BEE', 'COW', 'EEL', 'HEN', 'PIG', 'RAM', 'RAT'].map((w) => ({ ...move(w), shape: R.moveShape(move(w)) }));
+  for (const [lv, n] of [['easy', 4], ['normal', 7], ['hard', 10]]) {
     assert.equal(P[lv].consider, n);
     const mem = { seen: new Map() };
     R.botStep(mem, words, P[lv], 0, () => 0);                    // dice that always notice
     const noticed = [...mem.seen.values()].filter((s) => s.noticed).length;
-    assert.equal(mem.seen.size, 6);                              // all six are settled (one roll per word)
+    assert.equal(mem.seen.size, 15);                             // all of them are settled (one roll per word)
     assert.equal(noticed, n, lv);                                // but only n were looked at
     R.botStep(mem, words, P[lv], 60e3, () => 0);                 // and the others stay unnoticed
     assert.equal([...mem.seen.values()].filter((s) => s.noticed).length, n);

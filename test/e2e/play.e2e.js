@@ -26,13 +26,15 @@ test('create, join from the link, flip and claim through the UI', async () => {
     const guest = await env.person();
     await guest.goto(env.base + '/' + code);
     await guest.type('#name-input', 'Sahana');
-    // Join over a smaller Spectate, the pair exactly as tall as the code box
+    // the code box is exactly as tall as Join beside it; a smaller Spectate sits under Join
     const box = await guest.evaluate(() => {
-      const h = (sel) => Math.round(document.querySelector(sel).getBoundingClientRect().height);
-      return { input: h('#code-input'), actions: h('.join-actions'), join: h('.join-actions .btn'), spectate: h('.spectate') };
+      const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+      const [i, j, s] = [r('#code-input'), r('.join-actions .btn'), r('.spectate')];
+      return { inputTop: i.top, inputH: i.height, joinTop: j.top, joinH: j.height, spectateTop: s.top, spectateH: s.height, joinBottom: j.bottom };
     });
-    assert.equal(box.input, box.actions, JSON.stringify(box));
-    assert.ok(box.spectate < box.join, JSON.stringify(box));
+    assert.equal(box.inputH, box.joinH, JSON.stringify(box));
+    assert.equal(box.inputTop, box.joinTop, JSON.stringify(box));
+    assert.ok(box.spectateTop >= box.joinBottom && box.spectateH < box.joinH, JSON.stringify(box));
     // Enter in the code box joins (the code is already filled in from the link)
     await guest.focus('#code-input');
     await guest.keyboard.press('Enter');

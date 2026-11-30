@@ -110,3 +110,23 @@ test('in simulated games, hard beats normal beats easy', () => {
   const solo = simulate(dict, ['easy', 'easy']).stats;
   assert.ok(solo.every((s) => s.claims > 5), JSON.stringify(solo));
 });
+
+test('after calling a word, a bot rests before it can call another', () => {
+  const words = ['CAT', 'DOG'].map((w) => ({ ...move(w), shape: R.moveShape(move(w)) }));
+  for (const [lv, rest] of [['easy', 4000], ['normal', 3000], ['hard', 1500]]) {
+    assert.equal(P[lv].rest, rest);
+    const mem = { seen: new Map() };
+    R.botStep(mem, words, P[lv], 0, () => 0);                    // both noticed at the start
+    const first = R.botStep(mem, words, P[lv], 10000, () => 0);  // long ready by now
+    assert.ok(first);
+    R.botRest(mem, P[lv], 10000);
+    assert.equal(R.botStep(mem, words, P[lv], 10000 + rest - 1, () => 0), null, lv + ' still resting');
+    assert.ok(R.botStep(mem, words, P[lv], 10000 + rest, () => 0), lv + ' rested');
+  }
+  // resting, it still notices: a word that appears mid-rest keeps its own clock
+  const mem = { seen: new Map() };
+  R.botRest(mem, P.normal, 0);
+  R.botStep(mem, [words[0]], P.normal, 1000, () => 0);
+  assert.equal(mem.seen.size, 1);
+  assert.equal(mem.seen.values().next().value.at, 1000);
+});

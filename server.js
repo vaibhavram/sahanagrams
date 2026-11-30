@@ -500,11 +500,12 @@ function botTurn(room, now) {
     let mem = botMemory.get(bot);
     if (!mem || mem.seed !== g.seed) botMemory.set(bot, (mem = { seed: g.seed, seen: new Map() }));
     const pick = R.botStep(mem, moves, R.BOT_PROFILES[bot.strength] || R.BOT_PROFILES.normal, clock);
-    if (pick) ready.push({ bot, move: pick.move });
+    if (pick) ready.push({ bot, mem, move: pick.move });
   }
   if (!ready.length) return false;
-  const { bot, move } = ready[Math.floor(Math.random() * ready.length)]; // two bots ready at once: either may win
+  const { bot, mem, move } = ready[Math.floor(Math.random() * ready.length)]; // two bots ready at once: either may win
   R.commit(g, room.players, bot.id, move);
+  R.botRest(mem, R.BOT_PROFILES[bot.strength] || R.BOT_PROFILES.normal, clock);
   R.endCheck(dict, room.settings, g, room.players);
   return true;
 }

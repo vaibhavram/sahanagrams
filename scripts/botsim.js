@@ -26,6 +26,7 @@ export function simulate(dict, levels, { settings = R.cleanSettings({}), rand = 
     if (ready.length) {
       const { i, move, waited } = ready[Math.floor(rand() * ready.length)];
       R.commit(g, players, players[i].id, move);
+      R.botRest(mem[i], R.BOT_PROFILES[players[i].level], t);
       const st = stats[i];
       st.claims++; st.letters += move.word.length; st.waited += waited;
       if (move.chosen.length) st.steals++;

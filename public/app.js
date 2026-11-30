@@ -9,6 +9,7 @@ const tokKey = (code) => 'sg:tok:' + code;
 const FULL = { A:13,B:3,C:3,D:6,E:18,F:3,G:4,H:3,I:12,J:2,K:2,L:5,M:3,N:8,O:11,P:3,Q:2,R:9,S:6,T:9,U:6,V:3,W:3,X:2,Y:3,Z:2 };
 const bagSize = (bag) => Object.values(FULL).reduce((a, n) => a + (bag === 'half' ? Math.max(1, Math.round(n / 2)) : n), 0);
 const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, bag: 'full', autoFlip: 0 };
+const MAX_SEATS = 5; // matches MAX_PLAYERS on the server
 const ROT = [-4, 3, -2, 4, -3, 2, -4, 3, -2, 4, -3];
 const score = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
 const codeFromPath = () => { const m = location.pathname.match(/^\/([A-Za-z]{4})\/?$/); return m ? m[1].toUpperCase() : ''; };
@@ -139,6 +140,7 @@ function App() {
         ${'SAHANAGRAMS'.split('').map((c, i) => html`<span aria-hidden="true" style=${`transform:rotate(${ROT[i]}deg)`}>${c}</span>`)}
       </h1>
       ${inGame && html`<div class="head-right">
+        ${room.watchers.length > 0 && html`<${WatchCount} room=${room} />`}
         <button type="button" class=${'btn sm icon' + (sound ? '' : ' muted')} aria-pressed=${sound ? 'true' : 'false'}
           aria-label=${sound ? 'Sound on (turn off)' : 'Sound off (turn on)'} title=${sound ? 'Sound on' : 'Sound off'} onClick=${toggleSound}>${sound ? ICON.soundOn : ICON.soundOff}</button>
         ${!room.game.over && !watching && html`<button type="button" class="btn sm icon" aria-label=${room.game.paused ? 'Resume' : 'Pause'} title=${room.game.paused ? 'Resume (Space)' : 'Pause (Space)'}
@@ -242,6 +244,7 @@ const ICON = {
   play: svg(html`<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />`),
   soundOn: svg(html`<path d="M4 9h3.5L12 5v14l-4.5-4H4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />`),
   restart: svg(html`<path d="M5 12a7 7 0 1 0 2.05-4.95" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /><path d="M4 4.5v4.5h4.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />`),
+  eye: svg(html`<path d="M12 5.5C6.5 5.5 2.5 12 2.5 12s4 6.5 9.5 6.5 9.5-6.5 9.5-6.5-4-6.5-9.5-6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><circle cx="12" cy="12" r="3.2" />`),
   soundOff: svg(html`<path d="M4 9h3.5L12 5v14l-4.5-4H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />`),
 };
 
@@ -286,7 +289,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
           ${p.bot && !isHost && html`<span class="tag dim">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
           ${p.bot && isHost && html`<button type="button" class="chip-x" aria-label=${'Remove ' + p.name} onClick=${() => removeBot(p.id)}>×</button>`}
         </li>`)}
-        ${isHost && people.length < 8 && html`<li class="add"><button type="button" onClick=${addBot}>+ Add bot</button></li>`}
+        ${isHost && people.length < MAX_SEATS && html`<li class="add"><button type="button" onClick=${addBot}>+ Add bot</button></li>`}
       </ul>
     </div>
     ${room.watchers.length > 0 && html`<div class="field" style="gap:10px">
@@ -298,7 +301,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
       </ul>
     </div>`}
     <p class="seat-switch">${watching
-      ? html`You’re watching. <button type="button" class="linkish" onClick=${() => setWatch(true)} disabled=${people.length >= 8}>Play instead</button>`
+      ? html`You’re watching. <button type="button" class="linkish" onClick=${() => setWatch(true)} disabled=${people.length >= MAX_SEATS}>Play instead</button>`
       : html`<button type="button" class="linkish" onClick=${() => setWatch(false)}>Just watch instead</button>`}</p>
     <div class="field" style="gap:8px">
       <h3>Settings</h3>
@@ -605,7 +608,6 @@ function Game({ room, act, watching, isHost }) {
     <main class=${'left' + (g.over ? ' done' : '')}>
       ${g.over && html`<${Results} room=${room} />`}
       ${g.over && isHost && html`<div class="again"><button type="button" class="btn primary" onClick=${() => act('restart').catch((e) => setMsg({ ok: false, text: e.message }))}>Play again</button></div>`}
-      ${watching && html`<${Watching} room=${room} act=${act} />`}
       ${paused && html`<div class="over" role="status"><b>Paused</b>
         <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some(canUndo) ? ' A word shouldn’t count? Undo it in the play by play.' : ''}</span>
         ${!watching && html`<button type="button" class="btn primary sm resume" onClick=${() => act('resume').catch((e) => setMsg({ ok: false, text: e.message }))}>Resume</button>`}
@@ -627,6 +629,7 @@ function Game({ room, act, watching, isHost }) {
         </div>
       </section>`}
 
+      ${!g.over && watching && html`<${Watching} room=${room} act=${act} />`}
       ${!g.over && !watching && html`<section class="claim" aria-labelledby="claim-h">
         <h2 id="claim-h" class="sr">Call a word</h2>
         ${selNames.length > 0 && html`<p class="stealing"><b>Stealing:</b> ${selNames.join(' + ')}</p>`}
@@ -679,7 +682,6 @@ function Game({ room, act, watching, isHost }) {
           </section>`;
         })}
       </div>
-      ${room.watchers.length > 0 && html`<p class="watchers">Watching: ${room.watchers.map((w) => w.name + (w.id === room.me ? ' (you)' : '')).join(', ')}</p>`}
     </section>
   </div>`;
 }
@@ -687,13 +689,29 @@ function Game({ room, act, watching, isHost }) {
 // shown to watchers during a game: who else is watching, and a way to play in the next game
 function Watching({ room, act }) {
   const me = room.watchers.find((w) => w.id === room.me);
-  const others = room.watchers.filter((w) => w.id !== room.me).map((w) => w.name);
-  const full = room.players.filter((p) => !p.left).length >= 8;
+  const full = room.players.filter((p) => !p.left).length >= MAX_SEATS;
   return html`<div class="watching" role="status">
-    <span><b>You’re watching.</b>${others.length ? ' Also watching: ' + others.join(', ') + '.' : ''}</span>
+    <b>You’re watching.</b>
     ${me && (me.next
       ? html`<span class="next">You’ll play next game. <button type="button" class="linkish" onClick=${() => act('watch', { play: false }).catch(() => {})}>Keep watching</button></span>`
       : html`<button type="button" class="btn sm" disabled=${full} onClick=${() => act('watch', { play: true }).catch(() => {})}>Play next game</button>`)}
+  </div>`;
+}
+
+// header chip: an eye and how many are watching; tap it for their names (floats, takes no room)
+function WatchCount({ room }) {
+  const [open, setOpen] = useState(false);
+  const names = room.watchers.map((w) => w.name + (w.id === room.me ? ' (you)' : ''));
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (!e.target.closest('.watch-count')) setOpen(false); };
+    addEventListener('pointerdown', close);
+    return () => removeEventListener('pointerdown', close);
+  }, [open]);
+  return html`<div class="watch-count">
+    <button type="button" class="btn sm" aria-expanded=${open ? 'true' : 'false'} aria-label=${names.length + ' watching: ' + names.join(', ')}
+      title=${'Watching: ' + names.join(', ')} onClick=${() => setOpen(!open)}>${ICON.eye}<span>${names.length}</span></button>
+    ${open && html`<div class="watch-pop" role="status"><b>Watching</b>${names.map((n) => html`<div>${n}</div>`)}</div>`}
   </div>`;
 }
 

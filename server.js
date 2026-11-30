@@ -15,7 +15,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const STATE_DIR = process.env.STATE_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(ROOT, 'state');
 const STATE_FILE = path.join(STATE_DIR, 'rooms.json');
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS = 5; // seats; anyone past that watches
 const ROOM_TTL = 12 * 3600e3;    // rooms nobody has touched for this long are dropped
 const AWAY_PASS = 8000;          // an offline flipper loses the turn after this long
 fs.mkdirSync(STATE_DIR, { recursive: true });

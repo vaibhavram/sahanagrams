@@ -262,7 +262,10 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .linkish { background: none; border: 0; padding: 0; font: inherit; font-weight: 800; color: var(--ink); text-decoration: underline; cursor: pointer; }
 .linkish:disabled { color: var(--muted); cursor: default; }
 .seat-switch { margin: -8px 0 0; font-size: 14px; color: var(--muted); }
-.watching { background: var(--soft); border: 2px solid var(--line); border-radius: 16px; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; flex: none; font-size: 15px; }
+.watching { background: var(--soft); border: 2px solid var(--line); border-radius: 16px; padding: 6px 8px 6px 16px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; flex: none; font-size: 15px; }
 .watching > :last-child { margin-left: auto; }
 .again { display: flex; justify-content: center; flex: none; }
-.watchers { margin: 8px 4px 0; font-size: 13px; font-weight: 700; color: var(--muted); }
+.watch-count { position: relative; }
+.watch-count .btn { padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font-weight: 800; }
+.watch-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: 150px; background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 700; text-align: left; box-shadow: 0 4px 0 var(--ink); }
+.watch-pop b { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }

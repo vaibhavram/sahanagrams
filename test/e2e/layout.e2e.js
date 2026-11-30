@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, findMove, apiGame, flipOnce, sleep } from './browser.js';
 
-test('every word fits on screen at the end of a full 5-player game', async () => {
+test('every word, and the end screen, fit on screen at the end of a full 5-player game', async () => {
   const env = await setup();
   try {
     const names = ['Vaibhav', 'Sahana', 'Mira', 'Leo', 'Ana'];
@@ -30,6 +30,19 @@ test('every word fits on screen at the end of a full 5-player game', async () =>
       await sleep(300);
       const fit = await page.evaluate(() => { const p = document.querySelector('.players'); return { client: p.clientHeight, scroll: p.scrollHeight, cls: p.className }; });
       assert.ok(fit.scroll <= fit.client + 1, `${w}×${h}: words overflow (${fit.scroll} > ${fit.client}, ${fit.cls})`);
+    }
+    // the end screen: the result, leaderboard and awards fit without scrolling at 1440×790 and up;
+    // on smaller screens (or a worst case like tied 13-letter words), a fade at the bottom shows there's more
+    if (!(await env.state(code, tokens.Vaibhav)).game.over) await env.post('end', { code, token: tokens.Vaibhav });
+    await page.waitForSelector('.results');
+    for (const [w, h, mustFit] of [[1920, 960, true], [1440, 790, true], [1280, 720, false], [1366, 650, false], [1280, 560, false]]) {
+      await page.setViewport({ width: w, height: h });
+      await sleep(300);
+      const r = await page.evaluate(() => { const e = document.querySelector('.results'); return { client: e.clientHeight, scroll: e.scrollHeight, more: e.classList.contains('more') }; });
+      if (process.env.MEASURE) console.log('results', w + '×' + h, JSON.stringify(r));
+      if (process.env.MEASURE) await page.screenshot({ path: process.env.MEASURE + '/end-' + w + 'x' + h + '.png' });
+      if (mustFit) assert.ok(r.scroll <= r.client + 1, `${w}×${h}: end screen overflows (${r.scroll} > ${r.client})`);
+      else assert.ok(r.scroll <= r.client + 1 || r.more, `${w}×${h}: end screen overflows with no fade`);
     }
     await page.setViewport({ width: 390, height: 844 });
     await sleep(300);

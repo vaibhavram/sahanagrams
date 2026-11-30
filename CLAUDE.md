@@ -51,7 +51,7 @@ Pause: anyone in the game can pause or resume, with the Pause button or Space (i
 
 How a game ends: by itself once the bag is empty and no word can be made (`endCheck`, also run on resume, since an undo or accept while paused can leave nothing to make); by the end timer (Vaibhav, 2026-11-30): a hard cutoff `settings.endAfter` seconds (10/20/30, default 10) after the last tile is flipped (`g.endAt`, set in `doFlip`). Words made during the countdown don't add time (Vaibhav chose this over restarting it on each word). Pausing freezes it: the time left goes in `g.paused.left` and resume sets a new `g.endAt`. The server sends `endsIn` (ms), the page turns it into a local deadline and shows "The bag is empty. Game ends in 7s"; or by anyone pressing "Nobody can make a word? End it".
 
-End of game (Vaibhav's request): the left column swaps the tiles and word bar for a results panel (`Results` in `public/app.js`).
+End of game (Vaibhav's request): the left column swaps the tiles and word bar for a results panel (`Results` in `public/app.js`). It's kept compact so the result, leaderboard and all three awards fit without scrolling at 1440×790 and up, even with 5 players (Vaibhav, 2026-11-30): slim leaderboard rows, the hint on the result line, award labels beside their tiles, smaller award tiles (20×23), and the play by play capped at 15% of the column once the game is over. On smaller screens a fade at the bottom (`.results.more`) shows there's more to scroll to. The `layout` browser test checks both.
 - Leaderboard: every player with place, word count and points. Ties share a place.
 - Biggest missed word (right under the leaderboard): the longest everyday word that could have been made at some point but never was. After every flip the server scans for words makeable from the middle, or the middle plus one table word (`noteChances`, about 50 ms at worst), and keeps the 30 longest, with the middle letters each would use (shown as "R A I from the middle plus OAR"). `game.made` lists claimed words (undo takes a word back out). It's only sent once the game is over, so it can't be used as a hint.
 - Longest word on the final table, with whoever holds it. Every word tied for longest is shown.
@@ -147,7 +147,7 @@ Every change gets tests for what it adds or fixes, and nothing ships unless `npm
   - creating and joining, flipping with Enter and claiming by typing (`play`)
   - pause keeping tiles still, then accept and undo (`pause`)
   - watchers, mid-game joins, Play next game and restart (`watch`)
-  - a full 5-player game where every word must fit on screen at 5 window sizes, plus the phone layout not scrolling sideways (`layout`)
+  - a full 5-player game where every word must fit on screen at 5 window sizes, the end screen must fit at 1440×790 and up (or show its fade), and the phone layout mustn't scroll sideways (`layout`)
   - the end-of-game countdown (`endtimer`)
   - each bot's level shown next to its name in the player cards (`bots`)
   - word history: a watcher during play, a player while paused and after the game (`history`)

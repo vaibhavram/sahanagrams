@@ -342,6 +342,17 @@ const tilesOf = (text) => html`<span class="mini">${text.split('').map((ch) => h
 // End of game: the leaderboard, the longest word on the table, and the steal that moved the scores most.
 function Results({ room, onAgain }) {
   const g = room.game;
+  // a fade at the bottom while there's more below (only on screens too short to show it all)
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => el.classList.toggle('more', el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+    check();
+    el.addEventListener('scroll', check);
+    addEventListener('resize', check);
+    return () => { el.removeEventListener('scroll', check); removeEventListener('resize', check); };
+  });
   const you = (pid, name) => (pid === room.me ? 'You' : name);
   const board = room.players.map((p) => ({ p, pts: score(p) })).sort((a, b) => b.pts - a.pts);
   const rank = (i) => board.findIndex((r) => r.pts === board[i].pts) + 1; // ties share a place
@@ -350,8 +361,8 @@ function Results({ room, onAgain }) {
   const longest = all.filter((x) => x.w.text.length === maxLen);
   const sw = g.bigSwing;
   const fromText = sw && sw.from.map((f) => (f.pid === sw.pid ? (sw.pid === room.me ? 'your own ' : 'their own ') : f.pid === room.me ? 'your ' : f.name + '’s ') + f.text).join(' + ');
-  return html`<section class="results" role="status" aria-labelledby="results-h">
-    <div class="results-head"><div><h2 id="results-h">Game over</h2><p>${winnerText(room)}</p><p class="hint">Tap any word to see how it was made.</p></div>
+  return html`<section class="results" ref=${ref} role="status" aria-labelledby="results-h">
+    <div class="results-head"><div><h2 id="results-h">Game over</h2><p>${winnerText(room)} <span class="hint">Tap any word to see how it was made.</span></p></div>
       ${onAgain && html`<button type="button" class="btn primary sm" onClick=${onAgain}>Play again</button>`}</div>
     <ol class="board">${board.map((r, i) => html`<li key=${r.p.id} class=${rank(i) === 1 && r.pts > 0 ? 'top' : ''}>
       <span class="place">${rank(i)}</span><span class="who">${r.p.name}${r.p.id === room.me ? ' (you)' : ''}</span>

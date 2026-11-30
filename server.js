@@ -85,10 +85,13 @@ const connected = (room) => [...clients].some((c) => c.code === room.code);
 const active = (room) => room.players.filter((p) => !p.left);
 const humans = (room) => active(room).filter((p) => !p.bot);
 const people = (room) => [...room.players, ...room.watchers];
+const isWatcher = (room, pid) => room.watchers.some((w) => w.id === pid);
 
 // What every player in a room sees. It's the same for everyone except "me", so it's built and
 // turned into JSON once per change, not once per player. Undo-only details stay on the server.
-function snapshot(room) {
+// forWatchers: watchers can look at word histories any time, players only while paused or at the end,
+// so only watchers' copy carries them during play.
+function snapshot(room, forWatchers = false) {
   const g = room.game;
   const on = new Set();
   for (const c of clients) if (c.code === room.code) on.add(c.pid);
@@ -111,7 +114,7 @@ function snapshot(room) {
       endNote: g.endNote,
       bigSwing: g.bigSwing || null,
       missed: g.over ? R.missedWord(g) : null, // only at the end, so it's no hint
-      origins: g.paused || g.over ? g.origins || {} : undefined, // how each word was made: shown while paused and at the end (tap a word)
+      origins: forWatchers || g.paused || g.over ? g.origins || {} : undefined, // how each word was made (tap a word)
       endsIn: endsIn(room), // ms until the game ends by itself (counting from the last flip), or null
       // undo/accept: whether that move can be overturned now without touching any move since
       log: g.log.map((x) => {
@@ -160,8 +163,11 @@ function sendTo(c, room, body) {
 // (someone connecting or dropping off), which don't need writing to disk.
 function changed(room, save = true) {
   room.touched = Date.now();
-  let body = null;
-  for (const c of clients) if (c.code === room.code) sendTo(c, room, body || (body = JSON.stringify(snapshot(room))));
+  const bodies = {}; // one for players, one for watchers, each built once
+  for (const c of clients) if (c.code === room.code) {
+    const w = isWatcher(room, c.pid);
+    sendTo(c, room, bodies[w] || (bodies[w] = JSON.stringify(snapshot(room, w))));
+  }
   if (save) persist();
 }
 
@@ -602,7 +608,7 @@ const server = http.createServer(async (req, res) => {
       const c = { res, code: room.code, pid: me.id };
       const wasOnline = online(room, me.id);
       clients.add(c);
-      if (wasOnline) sendTo(c, room, JSON.stringify(snapshot(room))); else changed(room, false);
+      if (wasOnline) sendTo(c, room, JSON.stringify(snapshot(room, isWatcher(room, me.id)))); else changed(room, false);
       req.on('close', () => {
         clients.delete(c);
         const r = rooms.get(c.code);

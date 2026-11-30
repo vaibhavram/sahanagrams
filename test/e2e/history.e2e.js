@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, text, waitText, findMove, findSteal, apiGame, flipOnce, sleep } from './browser.js';
 
-test('while paused and after the game, tapping a word shows its history', async () => {
+test('tapping a word shows its history: watchers any time, players while paused and after the game', async () => {
   const env = await setup();
   try {
     const { code, tokens } = await apiGame(env, ['Vaibhav', 'Sahana'], { bag: 'half' });
@@ -30,7 +30,15 @@ test('while paused and after the game, tapping a word shows its history', async 
     await watcher.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Join').click());
     await watcher.waitForSelector('.watching');
 
-    // not while playing: tapping a word selects it for a steal instead
+    // a watcher can look during play
+    await watcher.waitForSelector('.word.can-history');
+    await watcher.click('[data-wid]');
+    await watcher.waitForSelector('.modal');
+    assert.equal((await text(watcher, '.hist li p'))[1].replace(/ \+ .*/, ''), 'Sahana stole Vaibhav’s ' + first.word);
+    await watcher.keyboard.press('Escape');
+    await watcher.waitForFunction(() => !document.querySelector('.modal'));
+
+    // a player can't during play: tapping a word selects it for a steal instead
     await page.click('[data-wid]');
     assert.equal(await page.$('.modal'), null);
     await page.click('[data-wid]'); // unselect
@@ -49,12 +57,12 @@ test('while paused and after the game, tapping a word shows its history', async 
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.modal'));
 
-    // watchers can look too, and resuming closes it
-    await watcher.waitForSelector('.word.can-history');
-    await watcher.click('[data-wid]');
-    await watcher.waitForSelector('.modal');
-    await page.click('[aria-label=Resume]');
-    await watcher.waitForFunction(() => !document.querySelector('.modal'));
+    // resuming closes a player's popup
+    await page.click('[data-wid]');
+    await page.waitForSelector('.modal');
+    await page.keyboard.press(' '); // Space resumes, even with the popup open
+    await page.waitForSelector('.pool:not(.down)');
+    await page.waitForFunction(() => !document.querySelector('.modal'));
 
     // and after the game ends
     while (await flipOnce(env, code, tokens));

@@ -536,7 +536,7 @@ function Game({ room, act, watching, isHost }) {
 
   const bagEmpty = !g.bagLeft;
   const paused = !!g.paused && !g.over;
-  const canHistory = paused || g.over; // tapping a word shows its history instead of selecting it
+  const canHistory = paused || g.over || watching; // tapping a word shows its history instead of selecting it (watchers: always)
   useEffect(() => { if (history && (!canHistory || !allIds.has(history))) setHistory(null); }); // resumed, or the word's gone
   const myTurn = g.flipper === room.me;
   const flipper = room.players.find((p) => p.id === g.flipper);

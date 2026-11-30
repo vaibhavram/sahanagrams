@@ -163,6 +163,8 @@ test('watchers see the game but can’t play, and the host can restart', async (
   assert.equal(s.phase, 'game');
   assert.equal(s.game.pool.length, 0);
   assert.ok(s.layout); // watchers get the face-down tiles too
+  assert.ok(s.game.origins, 'watchers get word histories during play');
+  assert.ok(!('origins' in (await state(a.code, a.token)).game), 'players only while paused or at the end');
   assert.equal(s.watchers.length, 2);
   for (const [act, body] of [['flip', {}], ['claim', { word: 'CAT' }], ['pause', {}], ['end', {}]]) {
     const r = await post(act, { code: a.code, token: late.token, ...body });

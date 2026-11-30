@@ -91,6 +91,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
       - It reads spelling tags (`A`/`B`/`_v`…), definition notes `{…}`, usage notes `(…)` and `(a | ~: b)` alternatives.
       - Roman numerals (XXIII, LXIV; SCOWL has them as everyday words) are dropped, except MIX and MMM (Vaibhav, 2026-11-29).
       - NTH, PSST, PWN and PWNS are dropped by hand (`BLOCKED` in the script; Vaibhav, 2026-11-30).
+      - DADO (and DADOS, DADOES) is full-list only by hand (`NOT_EVERYDAY` in the script; Vaibhav, 2026-11-30), so bots don't play it.
       - British-only spellings, rare variants, uncommon or "inapplicable" plurals (ABANDONMENTS) and vulgar words go in the full list only. Offensive words and archaic or misspelt forms are dropped.
       - Before 2026-11-28 it skipped all of these, which lost COLOR, OKAY and DIE and invented about 10k junk words like CHILDS and AUTHORITYS.
     - `npm test` has a regression test for this.

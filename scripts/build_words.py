@@ -108,6 +108,8 @@ NUMERAL_RE = re.compile(r'^m{0,4}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3}
 NOT_NUMERALS = {'mix', 'mmm'}
 # words Vaibhav took out by hand (2026-11-30): not real words for this game
 BLOCKED = {'nth', 'psst', 'pwn', 'pwns'}
+# families Vaibhav moved to the full list only (2026-11-30): real words, but not everyday ones
+NOT_EVERYDAY = {'dado'}
 def keep(w): return len(w) >= 3 and w not in BLOCKED and (w in NOT_NUMERALS or not NUMERAL_RE.match(w))
 
 for k in list(fams):
@@ -140,7 +142,7 @@ for L, Ts in deriv.items():
         groups.add(tuple(sorted(fams[L] | fams[T])))
 lines = []
 for l, ws in sorted(fams.items()):
-    if ws: lines.append(('*' if famlvl[l] <= EVERYDAY_MAX else '') + ' '.join(sorted(ws)))
+    if ws: lines.append(('*' if famlvl[l] <= EVERYDAY_MAX and l not in NOT_EVERYDAY else '') + ' '.join(sorted(ws)))
     # rare forms: a second, full-list-only family, so they're valid and still count as the same family
     if extras[l]: lines.append(' '.join(sorted(ws | extras[l])))
 lines += ['~' + ' '.join(g) for g in sorted(groups)]

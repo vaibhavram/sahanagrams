@@ -50,11 +50,11 @@ test('notice chances and delays match the agreed table', () => {
     const { m, sh } = look(word, from);
     return Object.keys(P).map((lv) => (R.botCanMake(m, sh, P[lv]) ? [pct(R.noticeChance(sh, P[lv])), secs(sh, P[lv])] : null));
   };
-  assert.deepEqual(row('CAT'), [[60, 4], [80, 2.1], [98, 1.2]]);
-  assert.deepEqual(row('COVERT', 'COVER'), [[25, 6.4], [44, 3.3], [79, 2.1]]);
-  assert.deepEqual(row('RACING', 'RAIN'), [null, [33, 3.8], [73, 2.4]]);
-  assert.deepEqual(row('ABOUT', 'AUTO'), [[17, 7.1], [35, 3.6], [75, 2.1]]);
-  assert.deepEqual(row('CENTRIFUGAL', 'FEATURING'), [null, null, [30, 5.1]]);
+  assert.deepEqual(row('CAT'), [[45, 4], [62, 2.1], [85, 1.2]]);
+  assert.deepEqual(row('COVERT', 'COVER'), [[19, 6.4], [34, 3.3], [68, 2.1]]);
+  assert.deepEqual(row('RACING', 'RAIN'), [null, [26, 3.8], [63, 2.4]]);
+  assert.deepEqual(row('ABOUT', 'AUTO'), [[13, 7.1], [27, 3.6], [65, 2.1]]);
+  assert.deepEqual(row('CENTRIFUGAL', 'FEATURING'), [null, null, [26, 5.1]]);
 });
 
 test('harder levels notice more and react faster; longer words are harder for all', () => {
@@ -81,7 +81,7 @@ test('one roll per word: a missed word is never called, a noticed one only after
   const m = { ...move('CAT'), shape: R.moveShape(move('CAT')) };
   // dice: the notice roll, then the delay roll
   const missed = { seen: new Map() };
-  assert.equal(R.botStep(missed, [m], P.hard, 0, () => 0.999), null);        // 99.9 ≥ 98%: missed
+  assert.equal(R.botStep(missed, [m], P.hard, 0, () => 0.999), null);        // 99.9 ≥ 85%: missed
   assert.equal(R.botStep(missed, [m], P.hard, 60e3, () => 0), null);          // and never looks again
   const seen = { seen: new Map() };
   assert.equal(R.botStep(seen, [m], P.hard, 0, () => 0.5), null);             // noticed; delay 1.2 s

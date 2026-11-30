@@ -415,7 +415,8 @@ function animateClaim(entry, before, poolNow) {
     const tile = document.createElement('span');
     tile.className = 'fly';
     tile.textContent = el.textContent;
-    Object.assign(tile.style, { left: d.left + 'px', top: d.top + 'px', width: d.width + 'px', height: d.height + 'px' });
+    const cs = getComputedStyle(el); // match the word's tile (it's smaller when the table is crowded)
+    Object.assign(tile.style, { left: d.left + 'px', top: d.top + 'px', width: d.width + 'px', height: d.height + 'px', fontSize: cs.fontSize, borderRadius: cs.borderRadius });
     layer.appendChild(tile);
     el.style.visibility = 'hidden';
     const ease = 'cubic-bezier(.3,.7,.3,1)';

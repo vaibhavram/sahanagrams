@@ -42,7 +42,7 @@ Turn indicator: an orange dot next to the flipper's name in their card (Vaibhav'
 
 Highlights: the most recently flipped tile and the most recently made word (not undone) have yellow tiles.
 
-Pause: anyone in the game can pause or resume, with the Pause button or Space (it works inside the word bar too, since words never contain spaces). Key hints (Enter, Space) show under the word bar, except on touch-only devices. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words.
+Pause: anyone in the game can pause or resume, with the Pause button or Space (it works inside the word bar too, since words never contain spaces). Key hints (Enter, Space) show under the word bar, except on touch-only devices. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words. Face-down tiles keep the exact size and spot they had face up, and on wide screens the Paused banner floats over the top of the left column so nothing below it moves (Vaibhav noticed the tiles growing and jumping, 2026-11-29). Claim animations copy the destination tile's font size, so they match the smaller tiles in crowded games.
 
 End of game (Vaibhav's request): the left column swaps the tiles and word bar for a results panel (`Results` in `public/app.js`).
 - Leaderboard: every player with place, word count and points. Ties share a place.

@@ -1,9 +1,10 @@
-// Pausing, and fixing words while paused: accept one the word list turned down, then undo it.
+// Pausing, and fixing words while paused: accept one the word list turned down, then undo it,
+// after which that word doesn't count for the rest of the game.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, click, text, waitText, findNonWord, poolRects, apiGame, flipOnce, sleep } from './browser.js';
 
-test('pause keeps the tiles still; a turned-down word can be accepted, then undone', async () => {
+test('pause keeps the tiles still; a turned-down word can be accepted, then undone, and then stops counting', async () => {
   const env = await setup();
   try {
     const { code, tokens } = await apiGame(env, ['Vaibhav', 'Sahana'], { bag: 'half' });
@@ -42,6 +43,17 @@ test('pause keeps the tiles still; a turned-down word can be accepted, then undo
     await click(host, 'Undo');
     await waitText(host, '.log li.undone', /undone by Vaibhav/);
     await guest.waitForFunction(() => !document.querySelector('.player .word'));
+
+    // undone, the word no longer counts in this game: saying it again is turned down, and says why
+    await host.keyboard.press(' ');
+    await host.waitForSelector('.pool:not(.down)');
+    await guest.waitForFunction(() => !document.querySelector('#word-input').disabled);
+    await guest.focus('#word-input');
+    await guest.$eval('#word-input', (i) => i.select()); // replace what's still in the word bar
+    await guest.keyboard.type(nonWord);
+    await guest.keyboard.press('Enter');
+    await waitText(guest, '.msg', /was undone earlier in this game/);
+    await waitText(host, '.log li.rejected', new RegExp('Sahana tried ' + nonWord + ': undone earlier in this game'));
     assert.deepEqual(env.errors(), []);
   } finally { await env.stop(); }
 });

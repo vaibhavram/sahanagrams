@@ -332,7 +332,7 @@ function logText(e, me) {
     if (s.pid === me) return 'your ' + s.text;
     return s.name + '’s ' + s.text;
   });
-  if (e.t === 'rejected') return who + ' tried ' + (parts.length ? parts.join(' + ') + ' → ' : '') + e.word + ': not in the word list';
+  if (e.t === 'rejected') return who + ' tried ' + (parts.length ? parts.join(' + ') + ' → ' : '') + e.word + (e.wasUndone ? ': undone earlier in this game' : ': not in the word list');
   if (!e.stolen.length) return `${who} grabbed ${e.word} from the middle (+${e.pts})`;
   return who + (mine ? ' turned ' : ' stole ') + parts.join(' + ') + (mine ? ' into ' : ' to make ') + e.word + ` (+${e.pts})`;
 }

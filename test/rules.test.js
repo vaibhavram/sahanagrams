@@ -268,3 +268,24 @@ test('a turned-down word can’t be accepted once its letters or its stolen word
   assert.ok(!R.canAccept(st.g, st.players, dogz));
   assert.throws(() => R.acceptWord(st.g, st.players, zorp.id, 'a'), /used since/);
 });
+
+test('an undone word stops counting for the rest of the game, until someone accepts it again', () => {
+  const st = setup('CATCAT', { a: [], b: [] });
+  R.commit(st.g, st.players, 'a', claim(S(), st, 'CAT'));
+  st.g.paused = { pid: 'b', name: 'b' };
+  R.undoClaim(st.g, st.players, st.g.log[0].id, 'b');
+  st.g.paused = null;
+  // CAT is in the word list, but not in this game any more: not claimable, and bots won't find it
+  assert.throws(() => claim(S(), st, 'CAT'), (e) => e.notWord && /undone earlier in this game/.test(e.message));
+  assert.ok(!R.scan(dict, S(), st.g, st.players, { limit: 50 }).some((m) => m.word === 'CAT'));
+  assert.ok(R.scan(dict, S(), st.g, st.players, { limit: 50 }).some((m) => m.word === 'ACT')); // other words still count
+  // said again, it's logged as turned down (because it was undone), and accepting it brings it back
+  R.noteRejected(st.g, 'b', 'b', claim(S(), st, 'CAT', [], { anyWord: true }));
+  assert.equal(st.g.log[0].wasUndone, true);
+  st.g.paused = { pid: 'a', name: 'a' };
+  R.acceptWord(st.g, st.players, st.g.log[0].id, 'a');
+  st.g.paused = null;
+  assert.deepEqual(st.players[1].words.map((w) => w.text), ['CAT']);
+  assert.equal(claim(S(), st, 'CAT').word, 'CAT');                    // the other C, A, T: CAT counts again
+  assert.ok(R.gameWord(dict, S(), st.g, 'CAT'));
+});

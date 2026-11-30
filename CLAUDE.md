@@ -112,7 +112,15 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
 - `public/app.js`: the UI, using vendored Preact + htm with no build step. `public/styles.css` keeps the prototype's look.
 - `test/`: see Testing below.
 - Prototype pieces that changed:
-  - Bots are a testing tool. The host adds or removes them in the lobby, and they count toward the two-player minimum. They run on the server's clock: they flip on their turn after 2.2 s and call everyday words or steals. Each bot has a strength (Easy/Normal/Hard, Normal to start), set with a toggle on its chip in the lobby. Strength is how often the bot calls a word (`BOT_RATE`). Vaibhav moved this out of the create-game settings.
+  - Bots are a testing tool. The host adds or removes them in the lobby, and they count toward the two-player minimum. They run on the server's clock: they flip on their turn after 2.2 s and call everyday words or steals. Each bot has a strength (Easy/Normal/Hard, Normal to start), set with a toggle on its chip in the lobby. Vaibhav moved this out of the create-game settings.
+  - Bot levels (Vaibhav's design, 2026-11-30; all numbers in `BOT_PROFILES` in `lib/rules.js`). Bots only play everyday words, from the middle or stealing one table word.
+    - Limits: Easy makes words of 7 letters at most, adds 1 letter per steal, and swaps letters only when stealing a word of 4 letters or fewer. Normal: 9 letters, 2 added, any swaps stealing words up to 5 letters, at most 1 swap beyond. Hard: any length, 3 added, any swaps.
+    - Each word has a shape (`moveShape`): letters beyond 3, swaps (letters of the stolen word that must move: stolen length minus the longest run that stays in order; COVER → COVERT 0, AUTO → ABOUT 1, FEATURING → CENTRIFUGAL 4), and letters a steal adds beyond the first.
+    - Notice: each bot rolls once per possible word (a word plus what it steals), the first time it becomes possible. Chance = base × letter^len × swap^swaps × added^extra (2 to 99%). Missed means never; if the word stops being possible and comes back, that's a new roll.
+    - Delay: base + letter×len + swap×swaps + added×extra, ±20%, counted from when it became possible, in unpaused game time (`g.pausedMs`). The bot calls the longest noticed word whose delay has passed; if several bots are ready at once, a random one wins.
+    - Examples (chance, average delay), Easy / Normal / Hard: CAT from the middle 60% 4.0 s / 80% 2.1 s / 98% 1.2 s; COVER → COVERT 25% 6.4 s / 44% 3.3 s / 79% 2.1 s; RAIN → RACING no / 33% 3.8 s / 73% 2.4 s; AUTO → ABOUT 17% 7.1 s / 35% 3.6 s / 75% 2.1 s; FEATURING → CENTRIFUGAL no / no / 30% 5.1 s.
+    - Server: `botTurn` works out every possible word once per board (`R.botMoves`, cached on the board) and runs `R.botStep` for each bot every 500 ms. What each bot noticed is in memory only.
+    - `npm run botsim [games] [levels]` (`scripts/botsim.js`) plays bot-only games in fast-forward with the same functions and prints score, words, steal rate, word length and reaction time by level, for tuning. First run, 2026-11-30: in 3-way games Hard takes nearly everything (about 89 points vs 4 for Normal and 0 for Easy), because its 1 to 2 s reactions win almost every race; two Easy bots alone make about 37 words a game, two Hard bots about 42.
   - Invites are real links (`/ABCD`).
   - Link previews (iMessage, Messenger…): Open Graph tags in `public/index.html` point at `public/og.jpg` (1200×630, JPEG to keep it small). `serveInvite` in `server.js` changes the preview title for `/ABCD` links to "Join my Sahanagrams game · ABCD". The image and `apple-touch-icon.png` are drawn in `scripts/og/og.html` and rendered by `scripts/og/render.mjs` (puppeteer-core + Chrome).
   - The host's "Back to lobby" moves everyone. Guests get "Leave" instead, and their words stay on the table.
@@ -130,7 +138,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
 ## Testing (Vaibhav, 2026-11-30: run all of it for every addition)
 
 Every change gets tests for what it adds or fixes, and nothing ships unless `npm run check` passes.
-- `npm test` (about 40 s): `test/rules.test.js` (game rules, word list) and `test/server.test.js` (a real server over HTTP: joining, watching, restart, reject/accept, the end timer).
+- `npm test` (about 50 s): `test/rules.test.js` (game rules, word list), `test/bots.test.js` (bot limits, chances and delays against the agreed table, fixed-dice behaviour, simulated games) and `test/server.test.js` (a real server over HTTP: joining, watching, restart, reject/accept, the end timer).
 - `npm run test:e2e` (about 1 to 2 min): `test/e2e/*.e2e.js` drive the real UI in headless Chrome, with several players in separate browser profiles. They cover:
   - creating and joining, flipping with Enter and claiming by typing (`play`)
   - pause keeping tiles still, then accept and undo (`pause`)

@@ -326,7 +326,7 @@ const ACTIONS = {
     if (room.phase !== 'lobby') fail('Bots can only be changed in the lobby.');
     const bot = room.players.find((p) => p.bot && p.id === b.id);
     if (!bot) fail('That bot isn’t in this game.');
-    if (!Object.hasOwn(BOT_RATE, b.strength)) fail('Bots can be easy, normal or hard.');
+    if (!Object.hasOwn(R.BOT_PROFILES, b.strength)) fail('Bots can be easy, normal or hard.');
     bot.strength = b.strength;
     changed(room);
   },
@@ -400,7 +400,7 @@ const ACTIONS = {
     needGame(room);
     const g = room.game;
     if (g.over || g.paused) return;
-    g.paused = { pid: me.id, name: me.name, left: g.bag.length ? null : Math.max(0, endAt(room) - Date.now()) };
+    g.paused = { pid: me.id, name: me.name, since: Date.now(), left: g.bag.length ? null : Math.max(0, endAt(room) - Date.now()) };
     changed(room);
   },
 
@@ -428,6 +428,7 @@ const ACTIONS = {
     const g = room.game;
     if (!g.paused) return;
     if (g.paused.left != null) g.endAt = Date.now() + g.paused.left; // the end clock carries on where it stopped
+    g.pausedMs = (g.pausedMs || 0) + (Date.now() - (g.paused.since || Date.now())); // bots' clocks skip the pause
     g.paused = null;
     g.lastAction = Date.now(); // auto-flip and bots start counting again from now
     R.endCheck(dict, room.settings, g, room.players); // an undo or accept may have left nothing to make
@@ -475,22 +476,37 @@ const ACTIONS = {
 
 // ───────────────────────── bots (ported from the prototype): flip on their turn, call everyday words and steals
 const BOT_FLIP_MS = 2200;
-const BOT_RATE = { easy: 0.02, normal: 0.05, hard: 0.12 }; // each bot's chance per tick of calling a word (set per bot in the lobby)
+// Each bot's level (easy/normal/hard, set per bot in the lobby) is a profile in lib/rules.js: what it can
+// make, its chance of ever noticing each word, and how long it takes to call one it noticed.
+// What each bot has noticed lives in memory only (a restart gives them fresh eyes).
+const botMemory = new WeakMap(); // bot player → { seed, seen }
+const boardMoves = new WeakMap(); // game → { sig, moves }: every possible word, worked out once per board
+function movesNow(room) {
+  const g = room.game;
+  const sig = g.pool.map((t) => t.id).join() + '/' + room.players.map((p) => p.words.map((w) => w.id).join()).join(';') + '/' + (g.banned || []).join();
+  let c = boardMoves.get(g);
+  if (!c || c.sig !== sig) boardMoves.set(g, (c = { sig, moves: R.botMoves(dict, room.settings, g, room.players) }));
+  return c.moves;
+}
+const gameClock = (g, now) => now - (g.pausedMs || 0); // paused time doesn't count toward a bot's delay
 
 function botTurn(room, now) {
   const g = room.game;
-  if (now - g.lastAction < 1200 || !g.pool.length) return false;
-  for (const bot of room.players) {
-    if (!bot.bot || bot.left || Math.random() >= (BOT_RATE[bot.strength] ?? BOT_RATE.normal)) continue;
-    const moves = R.scan(dict, room.settings, g, room.players, { commonOnly: true, limit: 25, random: true });
-    if (!moves.length) return false;
-    moves.sort((x, y) => y.word.length - x.word.length);
-    const m = moves[Math.floor(Math.random() * Math.min(4, moves.length))];
-    R.commit(g, room.players, bot.id, m);
-    R.endCheck(dict, room.settings, g, room.players);
-    return true;
+  const bots = room.players.filter((p) => p.bot && !p.left);
+  if (!bots.length || !g.pool.length) return false;
+  const moves = movesNow(room), clock = gameClock(g, now), ready = [];
+  // every bot looks (so each one's sightings are timed from when the word appeared), then one calls
+  for (const bot of bots) {
+    let mem = botMemory.get(bot);
+    if (!mem || mem.seed !== g.seed) botMemory.set(bot, (mem = { seed: g.seed, seen: new Map() }));
+    const pick = R.botStep(mem, moves, R.BOT_PROFILES[bot.strength] || R.BOT_PROFILES.normal, clock);
+    if (pick) ready.push({ bot, move: pick.move });
   }
-  return false;
+  if (!ready.length) return false;
+  const { bot, move } = ready[Math.floor(Math.random() * ready.length)]; // two bots ready at once: either may win
+  R.commit(g, room.players, bot.id, move);
+  R.endCheck(dict, room.settings, g, room.players);
+  return true;
 }
 
 // ───────────────────────── clock: bots, auto-flip, absent flippers, old rooms

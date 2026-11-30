@@ -176,3 +176,59 @@ test('invite links serve the page', async () => {
   assert.match(await r.text(), /<div id="app">/);
   assert.equal((await fetch(BASE + '/../server.js')).status, 404);
 });
+
+test('watchers see the game but can’t play, and the host can restart', async () => {
+  const a = await post('create', { name: 'Host', settings: { bag: 'half' } });
+  const b = await post('join', { name: 'Player', code: a.code });
+  const w = await post('join', { name: 'Peeker', code: a.code, watch: true });
+  assert.equal(w.watching, true);
+  let s = await state(a.code, w.token);
+  assert.deepEqual(s.players.map((p) => p.name), ['Host', 'Player']);
+  assert.deepEqual(s.watchers.map((x) => x.name), ['Peeker']);
+
+  // in the lobby, switching is immediate both ways (same token keeps working)
+  assert.equal((await post('watch', { code: a.code, token: w.token, play: true })).status, 200);
+  assert.equal((await state(a.code, w.token)).players.length, 3);
+  assert.equal((await post('watch', { code: a.code, token: w.token, play: false })).status, 200);
+  assert.equal((await state(a.code, w.token)).players.length, 2);
+
+  assert.equal((await post('start', { code: a.code, token: a.token })).status, 200);
+  // joining once the game is going: watch
+  const late = await post('join', { name: 'Late', code: a.code });
+  assert.equal(late.watching, true);
+  s = await state(a.code, late.token);
+  assert.equal(s.phase, 'game');
+  assert.equal(s.game.pool.length, 0);
+  assert.ok(s.layout); // watchers get the face-down tiles too
+  assert.equal(s.watchers.length, 2);
+  for (const [act, body] of [['flip', {}], ['claim', { word: 'CAT' }], ['pause', {}], ['end', {}]]) {
+    const r = await post(act, { code: a.code, token: late.token, ...body });
+    assert.equal(r.status, 400, act);
+    assert.match(r.error, /watching/);
+  }
+  // players can't switch to watching mid-game
+  assert.equal((await post('watch', { code: a.code, token: b.token, play: false })).status, 400);
+
+  await post('flip', { code: a.code, token: a.token });
+  assert.equal((await state(a.code, a.token)).game.pool.length, 1);
+
+  // Late asks to play next; only the host can restart; the restart is a fresh game with Late in it
+  assert.equal((await post('watch', { code: a.code, token: late.token, play: true })).status, 200);
+  assert.equal((await state(a.code, late.token)).watchers.find((x) => x.name === 'Late').next, true);
+  assert.equal((await post('restart', { code: a.code, token: b.token })).status, 400);
+  assert.equal((await post('restart', { code: a.code, token: a.token })).status, 200);
+  s = await state(a.code, late.token);
+  assert.equal(s.phase, 'game');
+  assert.equal(s.game.pool.length, 0);
+  assert.equal(s.game.bagLeft, s.game.total);
+  assert.deepEqual(s.players.map((p) => p.name), ['Host', 'Player', 'Late']);
+  assert.deepEqual(s.watchers.map((x) => x.name), ['Peeker']);
+  assert.ok(s.players.every((p) => !p.words.length));
+  assert.equal(s.game.flipper, s.players[0].id);
+  assert.equal((await post('flip', { code: a.code, token: late.token })).status, 400); // a player now, but not their turn
+  assert.match((await post('flip', { code: a.code, token: late.token })).error, /turn/);
+
+  // a watcher leaving just goes
+  assert.equal((await post('leave', { code: a.code, token: w.token })).status, 200);
+  assert.equal((await state(a.code, a.token)).watchers.length, 0);
+});

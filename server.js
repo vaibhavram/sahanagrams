@@ -34,7 +34,9 @@ const cleanName = (n) => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 16
 const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z]/g, '');
 
 // ───────────────────────── rooms
-// room = { code, hostId, settings, phase:'lobby'|'game', players:[{id,token,name,words,left,offSince}], game, touched }
+// room = { code, hostId, settings, phase:'lobby'|'game', players:[{id,token,name,words,left,offSince}],
+//          watchers:[{id,token,name,next}], game, touched }. Watchers see everything but can't play;
+//          next = they want a seat in the next game.
 const rooms = new Map();
 try {
   for (const r of JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))) if (Date.now() - r.touched < ROOM_TTL) rooms.set(r.code, r);
@@ -42,6 +44,7 @@ try {
 } catch { /* first run */ }
 for (const r of rooms.values()) {
   R.upgradeGame(r.game);
+  r.watchers ||= [];
   for (const p of r.players) p.offSince = Date.now(); // nobody is connected yet
 }
 
@@ -80,6 +83,7 @@ const online = (room, pid) => isBot(room, pid) || [...clients].some((c) => c.cod
 const connected = (room) => [...clients].some((c) => c.code === room.code);
 const active = (room) => room.players.filter((p) => !p.left);
 const humans = (room) => active(room).filter((p) => !p.bot);
+const people = (room) => [...room.players, ...room.watchers];
 
 // What every player in a room sees. It's the same for everyone except "me", so it's built and
 // turned into JSON once per change, not once per player. Undo-only details stay on the server.
@@ -93,6 +97,7 @@ function snapshot(room) {
     phase: room.phase,
     settings: room.settings,
     players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, strength: p.bot ? p.strength || 'normal' : undefined, online: !!p.bot || on.has(p.id) })),
+    watchers: room.watchers.map((w) => ({ id: w.id, name: w.name, next: !!w.next, online: on.has(w.id) })),
     game: g && {
       bagLeft: g.bag.length, // never the letters
       total: g.total,
@@ -139,9 +144,15 @@ function changed(room, save = true) {
 function auth(body) {
   const room = rooms.get(cleanCode(body.code));
   if (!room) fail('That game doesn’t exist any more.', 404);
-  const me = room.players.find((p) => p.token === body.token && typeof body.token === 'string');
+  const me = typeof body.token === 'string' && people(room).find((p) => p.token === body.token);
   if (!me) fail('You’re not in this game. Join again with the code.', 403);
-  return { room, me };
+  return { room, me, watching: room.watchers.includes(me) };
+}
+// game moves need a seat; watchers can only look
+function player(body) {
+  const a = auth(body);
+  if (a.watching) fail('You’re watching this game. You can play in the next one.');
+  return a;
 }
 const needHost = (room, me) => { if (room.hostId !== me.id) fail('Only the host can do that.'); };
 const needGame = (room) => { if (room.phase !== 'game' || !room.game) fail('The game hasn’t started.'); };
@@ -169,9 +180,26 @@ function doFlip(room, byId) {
 }
 
 function hostGone(room) {
-  if (room.players.some((p) => p.id === room.hostId && !p.left)) return;
-  const next = humans(room)[0];
+  if (room.players.some((p) => p.id === room.hostId && !p.left) || room.watchers.some((w) => w.id === room.hostId)) return;
+  const next = humans(room)[0] || room.watchers[0];
   if (next) room.hostId = next.id;
+}
+
+// a watcher takes a seat (the same id and token, so their browser carries on)
+function seat(room, w) {
+  room.watchers = room.watchers.filter((x) => x !== w);
+  room.players.push({ id: w.id, token: w.token, name: w.name, words: [], offSince: w.offSince });
+}
+
+// a new game with everyone still here, plus watchers who asked to play next
+function startGame(room) {
+  room.players = active(room);
+  for (const w of [...room.watchers]) if (w.next && room.players.length < MAX_PLAYERS) seat(room, w);
+  if (room.players.length < 2) fail('You need at least one friend (or a bot) to start.');
+  for (const p of room.players) p.words = [];
+  room.game = R.newGame(room.settings);
+  room.game.flipper = room.players.some((p) => p.id === room.hostId) ? room.hostId : room.players[0].id;
+  room.phase = 'game';
 }
 
 // ───────────────────────── actions: body → result. Each one ends with changed(room).
@@ -181,7 +209,7 @@ const ACTIONS = {
     if (!name) fail('Pop your name in first.');
     const code = makeCode();
     const p = { id: pidGen(), token: token(), name, words: [] };
-    const room = { code, hostId: p.id, settings: R.cleanSettings(b.settings), phase: 'lobby', players: [p], game: null, touched: Date.now() };
+    const room = { code, hostId: p.id, settings: R.cleanSettings(b.settings), phase: 'lobby', players: [p], watchers: [], game: null, touched: Date.now() };
     rooms.set(code, room);
     changed(room);
     return { code, token: p.token };
@@ -195,7 +223,7 @@ const ACTIONS = {
     const room = rooms.get(code);
     if (!room) fail('No game with the code ' + code + '. Check it with your host.', 404);
     // same name as someone who's disconnected: take their seat back (e.g. switched phones)
-    const same = room.players.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    const same = people(room).find((p) => p.name.toLowerCase() === name.toLowerCase());
     if (same) {
       if (same.bot) fail('There’s a bot called ' + same.name + ' in this game. Try another name.');
       if (online(room, same.id) && !same.left) fail('Someone called ' + same.name + ' is already in this game. Try another name.');
@@ -206,11 +234,35 @@ const ACTIONS = {
       changed(room);
       return { code, token: same.token };
     }
-    if (active(room).length >= MAX_PLAYERS) fail('This game is full.');
+    // asked to watch, or the game has already started (or is full): watch, and play from the next game
+    if (b.watch || room.phase !== 'lobby' || active(room).length >= MAX_PLAYERS) {
+      const w = { id: pidGen(), token: token(), name, next: false };
+      room.watchers.push(w);
+      changed(room);
+      return { code, token: w.token, watching: true };
+    }
     const p = { id: pidGen(), token: token(), name, words: [] };
     room.players.push(p);
     changed(room);
     return { code, token: p.token };
+  },
+
+  // switch between playing and watching. In the lobby it happens now; during a game a watcher
+  // can ask to play from the next one (players stay seated until the game ends)
+  watch(b) {
+    const { room, me, watching } = auth(b);
+    const play = !!b.play;
+    if (room.phase === 'lobby') {
+      if (play && watching) {
+        if (active(room).length >= MAX_PLAYERS) fail('This game is full.');
+        seat(room, me);
+      } else if (!play && !watching) {
+        room.players = room.players.filter((p) => p !== me);
+        room.watchers.push({ id: me.id, token: me.token, name: me.name, next: false });
+      }
+    } else if (watching) me.next = play;
+    else fail('You can switch to watching between games.');
+    changed(room);
   },
 
   // the client asks this when its live stream drops, to tell "seat gone" from a network blip
@@ -260,17 +312,21 @@ const ACTIONS = {
     const { room, me } = auth(b);
     needHost(room, me);
     if (room.phase !== 'lobby') fail('The game has already started.');
-    room.players = active(room);
-    if (room.players.length < 2) fail('You need at least one friend (or a bot) to start.');
-    for (const p of room.players) p.words = [];
-    room.game = R.newGame(room.settings);
-    room.game.flipper = room.hostId;
-    room.phase = 'game';
+    startGame(room);
+    changed(room);
+  },
+
+  // a fresh game straight away: same settings, same players (plus watchers who asked to play)
+  restart(b) {
+    const { room, me } = auth(b);
+    needHost(room, me);
+    needGame(room);
+    startGame(room);
     changed(room);
   },
 
   flip(b) {
-    const { room, me } = auth(b);
+    const { room, me } = player(b);
     needGame(room);
     const g = room.game;
     if (g.over) fail('The game is over.');
@@ -282,7 +338,7 @@ const ACTIONS = {
   },
 
   claim(b) {
-    const { room, me } = auth(b);
+    const { room, me } = player(b);
     needGame(room);
     const selected = Array.isArray(b.selected) ? b.selected.filter((x) => typeof x === 'string').slice(0, 20) : [];
     let res;
@@ -296,7 +352,7 @@ const ACTIONS = {
 
   // anyone can pause or resume; while paused nothing moves and the middle is hidden
   pause(b) {
-    const { room, me } = auth(b);
+    const { room, me } = player(b);
     needGame(room);
     const g = room.game;
     if (g.over || g.paused) return;
@@ -306,7 +362,7 @@ const ACTIONS = {
 
   // while paused, take back a claim everyone agrees shouldn't count
   undo(b) {
-    const { room, me } = auth(b);
+    const { room, me } = player(b);
     needGame(room);
     try { R.undoClaim(room.game, room.players, String(b.id || ''), me.name); }
     catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
@@ -314,7 +370,7 @@ const ACTIONS = {
   },
 
   resume(b) {
-    const { room } = auth(b);
+    const { room } = player(b);
     needGame(room);
     const g = room.game;
     if (!g.paused) return;
@@ -324,7 +380,7 @@ const ACTIONS = {
   },
 
   end(b) {
-    const { room, me } = auth(b);
+    const { room, me } = player(b);
     needGame(room);
     const g = room.game;
     if (g.over) return;
@@ -343,14 +399,16 @@ const ACTIONS = {
     room.game = null;
     room.players = active(room);
     for (const p of room.players) p.words = [];
+    for (const w of [...room.watchers]) if (w.next && room.players.length < MAX_PLAYERS) seat(room, w);
     changed(room);
   },
 
   leave(b) {
-    const { room, me } = auth(b);
-    if (room.phase === 'lobby') room.players = room.players.filter((p) => p !== me);
+    const { room, me, watching } = auth(b);
+    if (watching) room.watchers = room.watchers.filter((w) => w !== me);
+    else if (room.phase === 'lobby') room.players = room.players.filter((p) => p !== me);
     else me.left = true; // their words stay on the table and can still be stolen
-    if (!humans(room).length) { rooms.delete(room.code); persist(); }
+    if (!humans(room).length && !room.watchers.length) { rooms.delete(room.code); persist(); }
     else {
       hostGone(room);
       if (room.game && room.game.flipper === me.id) room.game.flipper = nextFlipper(room, me.id);
@@ -492,7 +550,7 @@ const server = http.createServer(async (req, res) => {
       req.on('close', () => {
         clients.delete(c);
         const r = rooms.get(c.code);
-        const pl = r && r.players.find((x) => x.id === c.pid);
+        const pl = r && people(r).find((x) => x.id === c.pid);
         if (pl && !online(r, pl.id)) { pl.offSince = Date.now(); changed(r, false); }
       });
       return;

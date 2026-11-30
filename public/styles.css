@@ -256,3 +256,13 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
   .word .l { width: 30px; height: 34px; font-size: 19px; }
   .bag { height: 130px; }
 }
+
+/* watching instead of playing */
+.watch-link { align-self: flex-start; min-height: 32px; padding: 0 4px; color: var(--muted); text-decoration: underline; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; font-weight: 800; color: var(--ink); text-decoration: underline; cursor: pointer; }
+.linkish:disabled { color: var(--muted); cursor: default; }
+.seat-switch { margin: -8px 0 0; font-size: 14px; color: var(--muted); }
+.watching { background: var(--soft); border: 2px solid var(--line); border-radius: 16px; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; flex: none; font-size: 15px; }
+.watching > :last-child { margin-left: auto; }
+.again { display: flex; justify-content: center; flex: none; }
+.watchers { margin: 8px 4px 0; font-size: 13px; font-weight: 700; color: var(--muted); }

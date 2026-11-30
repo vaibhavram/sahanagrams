@@ -37,7 +37,7 @@ Undo (only while paused): only the latest claim, once, gets an Undo button in th
 
 Sound: every flipped tile plays a short bell "ding" (`ding()` in `public/app.js`, made with Web Audio, no sound file). It only plays after the person has clicked or pressed a key on the page, because browsers require that. A speaker button in the game header turns sound off or on for that browser (`sg:sound` in localStorage).
 
-Game header (right side): sound toggle, pause/resume as pause and play icons, then Back to lobby (host) or Leave. The game code isn't shown during the game (Vaibhav removed it); it's in the lobby.
+Game header (right side): sound toggle, pause/resume as pause and play icons (players only), a restart icon (host), then Back to lobby (host) or Leave. The game code isn't shown during the game (Vaibhav removed it); it's in the lobby.
 
 Turn indicator: an orange dot next to the flipper's name in their card (Vaibhav's choice, replacing a "Flipping" badge).
 
@@ -110,6 +110,8 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
   - Invites are real links (`/ABCD`).
   - Link previews (iMessage, Messenger…): Open Graph tags in `public/index.html` point at `public/og.jpg` (1200×630, JPEG to keep it small). `serveInvite` in `server.js` changes the preview title for `/ABCD` links to "Join my Sahanagrams game · ABCD". The image and `apple-touch-icon.png` are drawn in `scripts/og/og.html` and rendered by `scripts/og/render.mjs` (puppeteer-core + Chrome).
   - The host's "Back to lobby" moves everyone. Guests get "Leave" instead, and their words stay on the table.
+  - Watching (Vaibhav, 2026-11-29): anyone can join to watch ("or just watch" on the home screen), and anyone who joins once the game has started (or when it's full) watches. Watchers are `room.watchers` ({id, token, name, next}), not players: they see the whole game but every game move (`player()` in server.js) refuses them. In the lobby, "Play instead" / "Just watch instead" switch right away (same id and token). During a game a watcher can tap "Play next game" (`next`), which seats them on restart or back to lobby. Players can't switch to watching mid-game. A same-name rejoin still takes back a player's seat. Players see "Watching: …" under the player panes.
+  - Restart (Vaibhav, 2026-11-29): the host's restart icon (with a confirm mid-game) and "Play again" on the end screen start a fresh game straight away with the same settings and players, plus watchers who asked to play. Players who left are dropped.
   - Joining with an offline player's name takes that seat back.
   - An offline flipper is skipped after 8 s.
   - At most 8 players.

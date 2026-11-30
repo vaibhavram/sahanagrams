@@ -9,16 +9,21 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // A fresh server on a random port with an empty state folder. Returns { base, stop }.
+// If the port is taken (the server exits), it tries another; it waits up to 20 s for a busy machine.
 export async function startServer() {
-  const port = 3900 + Math.floor(Math.random() * 1000);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-'));
-  const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), STATE_DIR: dir, RAILWAY_VOLUME_MOUNT_PATH: '' }, stdio: 'ignore' });
-  const base = `http://localhost:${port}`;
-  for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(base + '/healthz')).ok) return { base, stop: () => proc.kill() }; } catch {}
-    await new Promise((r) => setTimeout(r, 100));
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const port = 3900 + Math.floor(Math.random() * 3000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-'));
+    const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), STATE_DIR: dir, RAILWAY_VOLUME_MOUNT_PATH: '' }, stdio: 'ignore' });
+    let exited = false;
+    proc.on('exit', () => { exited = true; });
+    const base = `http://localhost:${port}`;
+    for (let i = 0; i < 200 && !exited; i++) {
+      try { if ((await fetch(base + '/healthz')).ok) return { base, stop: () => proc.kill() }; } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    proc.kill();
   }
-  proc.kill();
   throw new Error('server did not start');
 }
 

@@ -14,7 +14,7 @@ test('create, join from the link, flip and claim through the UI', async () => {
     // settings: defaults, including the end-of-game timer at 10 seconds
     const checked = await host.evaluate(() => Object.fromEntries([...document.querySelectorAll('input[type=radio]:checked')].map((i) => [i.name, i.closest('label').textContent.trim()])));
     assert.equal(checked.minlen, '3 letters');
-    assert.equal(checked.autoflip, 'Never');
+    assert.equal(checked.autoflip, '10 seconds');
     assert.equal(checked.endafter, '10 seconds');
     assert.ok(!/\bQI\b|\bZA\b/.test(await host.evaluate(() => document.body.textContent)), 'full-list examples are 4+ letters');
     await click(host, 'Create game');

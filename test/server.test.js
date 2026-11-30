@@ -240,7 +240,7 @@ test('a word the list turns down shows in the play by play, and can be accepted 
   assert.equal(s.game.log[0].undo, true);                          // and it can be undone again
 });
 
-test('once the bag is empty the game ends after the set time with no new word; pausing stops the clock', async () => {
+test('the game ends the set time after the last flip; pausing freezes the clock', async () => {
   assert.equal((await post('create', { name: 'X', settings: { endAfter: 15 } })).status, 200);
   const a = await post('create', { name: 'Host', settings: { bag: 'half', endAfter: 10 } });
   const b = await post('join', { name: 'Guest', code: a.code });
@@ -254,16 +254,18 @@ test('once the bag is empty the game ends after the set time with no new word; p
   s = await state(a.code, a.token);
   assert.equal(s.game.bagLeft, 0);
   assert.ok(s.game.endsIn > 9000 && s.game.endsIn <= 10000, String(s.game.endsIn));
+  const atPause = s.game.endsIn;
   await post('pause', { code: a.code, token: b.token });
   assert.equal((await state(a.code, a.token)).game.endsIn, null);
   await new Promise((r) => setTimeout(r, 1500));
   await post('resume', { code: a.code, token: b.token });
   s = await state(a.code, a.token);
-  assert.ok(s.game.endsIn > 9000, 'resume restarts the clock: ' + s.game.endsIn);
+  // the paused 1.5 s don't count, and resuming doesn't start it over either
+  assert.ok(s.game.endsIn <= atPause && s.game.endsIn > atPause - 1000, `carries on where it stopped: ${atPause} → ${s.game.endsIn}`);
   assert.equal(s.game.over, false);
-  await new Promise((r) => setTimeout(r, 10800));
+  await new Promise((r) => setTimeout(r, s.game.endsIn + 800));
   s = await state(a.code, a.token);
   assert.equal(s.game.over, true);
-  assert.match(s.game.endNote, /Time’s up: no new word for 10 seconds/);
+  assert.match(s.game.endNote, /Time’s up: 10 seconds after the last tile was flipped/);
   assert.equal(s.game.endsIn, null);
 });

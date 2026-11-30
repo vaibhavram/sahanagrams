@@ -10,11 +10,11 @@ test('watchers see the game without the word bar, and can play from the next gam
     const sahana = (await env.post('join', { name: 'Sahana', code: a.code })).token;
     const host = await env.open(a.code, a.token);
 
-    // a friend opens the link and picks "or just watch"
+    // a friend opens the link and picks Spectate
     const watcher = await env.person();
     await watcher.goto(env.base + '/' + a.code);
     await watcher.type('#name-input', 'Mira');
-    await click(watcher, 'or just watch');
+    await click(watcher, 'Spectate');
     await waitText(host, 'h3', /Watching · 1/);
     await waitText(watcher, '.seat-switch', /You’re watching/);
 

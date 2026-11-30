@@ -168,11 +168,13 @@ function Home({ name, setName, joinCode, setJoinCode, err, onCreate, onJoin, onW
     <div class="or" aria-hidden="true">or join a friend’s</div>`}
     <form onSubmit=${onJoin} class="field">
       <label for="code-input">Game code</label>
-      <div class="row">
-        <input id="code-input" class="input code" value=${joinCode} onInput=${(e) => setJoinCode(e.target.value)} maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" />
-        <button type="submit" class=${'btn' + (fromLink ? ' primary' : '')}>Join</button>
+      <div class="row join-row">
+        <input id="code-input" class="input code" value=${joinCode} onInput=${(e) => setJoinCode(e.target.value)} maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
+        <div class="join-actions">
+          <button type="submit" class="btn primary">Join</button>
+          <button type="button" class="spectate" onClick=${onWatch}>Spectate</button>
+        </div>
       </div>
-      <button type="button" class="btn ghost sm watch-link" onClick=${onWatch}>or just watch</button>
     </form>
     ${fromLink && html`<button type="button" class="btn ghost" style="align-self:center" onClick=${() => { setJoinCode(''); history.replaceState(null, '', '/'); }}>Start my own game instead</button>`}
     ${err && html`<p class="err" role="status">${err}</p>`}
@@ -215,7 +217,7 @@ function Settings({ s, set, label, onBack, onSave }) {
     <fieldset><legend>If the flipper stalls, flip for them after</legend>
       <div class="opts">${[[0, 'Never'], [10, '10 seconds'], [30, '30 seconds']].map(([n, l]) => o('autoflip', 'autoFlip', n, l))}</div>
     </fieldset>
-    <fieldset><legend>Once the bag is empty, end the game after this long with no new word</legend>
+    <fieldset><legend>End the game this long after the last tile is flipped</legend>
       <div class="opts">${[10, 20, 30].map((n) => o('endafter', 'endAfter', n, n + ' seconds'))}</div>
     </fieldset>
     <div class="actions">
@@ -234,7 +236,7 @@ function settingLines(s, hasBots) {
       : s.blockRelated ? 'Steals can’t make a related form like WORK → WORKER' : 'Any steal that makes a real word counts',
     (s.bag === 'half' ? 'Half bag, ' : 'Full bag, ') + bagSize(s.bag) + ' tiles',
     s.autoFlip ? 'Auto-flip after ' + s.autoFlip + ' seconds' : 'No auto-flip',
-    'Ends ' + (s.endAfter || 10) + ' seconds after the bag empties, unless someone makes a word',
+    'Ends ' + (s.endAfter || 10) + ' seconds after the last tile is flipped',
   ];
   return lines;
 }
@@ -620,7 +622,7 @@ function Game({ room, act, watching, isHost }) {
   const left = useCountdown(g.endsAt);
   const turnText = g.over ? 'Game finished'
     : paused ? 'Paused'
-    : bagEmpty ? (left != null ? `The bag is empty. Game ends in ${left}s unless someone makes a word` : 'The bag is empty. Keep calling words!')
+    : bagEmpty ? (left != null ? `The bag is empty. Game ends in ${left}s` : 'The bag is empty. Keep calling words!')
     : myTurn && !watching ? 'Your turn: press Enter to flip'
     : (flipper ? flipper.name : 'Someone') + ' is about to flip…';
 

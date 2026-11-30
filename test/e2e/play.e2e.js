@@ -21,12 +21,21 @@ test('create, join from the link, flip and claim through the UI', async () => {
     await host.waitForSelector('.lobby-code');
     const code = host.url().split('/').pop();
     assert.match(code, /^[A-Z]{4}$/);
-    assert.ok((await text(host, '.settings-list li')).includes('Ends 10 seconds after the bag empties, unless someone makes a word'));
+    assert.ok((await text(host, '.settings-list li')).includes('Ends 10 seconds after the last tile is flipped'));
 
     const guest = await env.person();
     await guest.goto(env.base + '/' + code);
     await guest.type('#name-input', 'Sahana');
-    await click(guest, 'Join');
+    // Join over a smaller Spectate, the pair exactly as tall as the code box
+    const box = await guest.evaluate(() => {
+      const h = (sel) => Math.round(document.querySelector(sel).getBoundingClientRect().height);
+      return { input: h('#code-input'), actions: h('.join-actions'), join: h('.join-actions .btn'), spectate: h('.spectate') };
+    });
+    assert.equal(box.input, box.actions, JSON.stringify(box));
+    assert.ok(box.spectate < box.join, JSON.stringify(box));
+    // Enter in the code box joins (the code is already filled in from the link)
+    await guest.focus('#code-input');
+    await guest.keyboard.press('Enter');
     await waitText(host, 'h3', /Players · 2/);
     await click(host, 'Start game');
     await host.waitForSelector('.game');

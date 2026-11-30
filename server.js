@@ -111,7 +111,7 @@ function snapshot(room) {
       endNote: g.endNote,
       bigSwing: g.bigSwing || null,
       missed: g.over ? R.missedWord(g) : null, // only at the end, so it's no hint
-      endsIn: endsIn(room), // ms until the game ends by itself (bag empty, no new word), or null
+      endsIn: endsIn(room), // ms until the game ends by itself (counting from the last flip), or null
       // undo/accept: whether that move can be overturned now without touching any move since
       log: g.log.map((x) => {
         const { took, prevFlipper, prevSwing, rem, flips, ...e } = x;
@@ -123,13 +123,19 @@ function snapshot(room) {
   };
 }
 
-// Once the bag is empty, the game ends after settings.endAfter seconds without a new word.
-// Every flip, claim, undo, accept and resume restarts the count (they all set lastAction), and pausing stops it.
+// A hard cutoff (Vaibhav, 2026-11-30): the game ends settings.endAfter seconds after the last tile
+// is flipped (g.endAt). Words made in the meantime don't buy more time. Pausing freezes the clock:
+// the time left is kept in g.paused.left and the deadline moves on by the length of the pause.
 const endMs = (room) => (room.settings.endAfter || R.DEFAULT_SETTINGS.endAfter) * 1000;
+function endAt(room) {
+  const g = room.game;
+  if (!g.endAt) g.endAt = g.lastAction + endMs(room); // games whose bag ran out before this existed
+  return g.endAt;
+}
 function endsIn(room) {
   const g = room.game;
   if (!g || g.over || g.paused || g.bag.length) return null;
-  return Math.max(0, g.lastAction + endMs(room) - Date.now());
+  return Math.max(0, endAt(room) - Date.now());
 }
 
 // The face-down tile layout never changes during a game, so each browser gets it once.
@@ -191,6 +197,7 @@ function nextFlipper(room, fromId) {
 function doFlip(room, byId) {
   const g = room.game;
   R.flip(g);
+  if (!g.bag.length) g.endAt = Date.now() + endMs(room); // the last tile: the end clock starts
   g.flipper = nextFlipper(room, byId);
   R.noteChances(dict, room.settings, g, room.players);
   R.endCheck(dict, room.settings, g, room.players);
@@ -386,7 +393,7 @@ const ACTIONS = {
     needGame(room);
     const g = room.game;
     if (g.over || g.paused) return;
-    g.paused = { pid: me.id, name: me.name };
+    g.paused = { pid: me.id, name: me.name, left: g.bag.length ? null : Math.max(0, endAt(room) - Date.now()) };
     changed(room);
   },
 
@@ -413,8 +420,9 @@ const ACTIONS = {
     needGame(room);
     const g = room.game;
     if (!g.paused) return;
+    if (g.paused.left != null) g.endAt = Date.now() + g.paused.left; // the end clock carries on where it stopped
     g.paused = null;
-    g.lastAction = Date.now(); // auto-flip, bots and the end timer start counting again from now
+    g.lastAction = Date.now(); // auto-flip and bots start counting again from now
     R.endCheck(dict, room.settings, g, room.players); // an undo or accept may have left nothing to make
     changed(room);
   },
@@ -487,9 +495,9 @@ setInterval(() => {
     if (room.phase !== 'game' || !g || g.over || g.paused) continue;
     if (botTurn(room, now)) { changed(room); continue; }
     if (!g.bag.length) {
-      if (now - g.lastAction >= endMs(room)) {
+      if (now >= endAt(room)) {
         g.over = true;
-        g.endNote = 'Time’s up: no new word for ' + endMs(room) / 1000 + ' seconds once the bag was empty.';
+        g.endNote = 'Time’s up: ' + endMs(room) / 1000 + ' seconds after the last tile was flipped.';
         changed(room);
       }
       continue;

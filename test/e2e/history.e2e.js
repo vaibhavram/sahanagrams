@@ -1,9 +1,9 @@
-// Tapping a word while paused shows how it was made: from the middle, then each steal.
+// Tapping a word while paused, or once the game is over, shows how it was made: from the middle, then each steal.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, text, waitText, findMove, findSteal, apiGame, flipOnce, sleep } from './browser.js';
 
-test('while paused, tapping a word shows its history', async () => {
+test('while paused and after the game, tapping a word shows its history', async () => {
   const env = await setup();
   try {
     const { code, tokens } = await apiGame(env, ['Vaibhav', 'Sahana'], { bag: 'half' });
@@ -55,6 +55,20 @@ test('while paused, tapping a word shows its history', async () => {
     await watcher.waitForSelector('.modal');
     await page.click('[aria-label=Resume]');
     await watcher.waitForFunction(() => !document.querySelector('.modal'));
+
+    // and after the game ends
+    while (await flipOnce(env, code, tokens));
+    assert.equal((await env.post('end', { code, token: tokens.Vaibhav })).status, 200);
+    await page.waitForSelector('.results');
+    await waitText(page, '.results-head', /Tap any word to see how it was made/);
+    await page.click('[data-wid]');
+    await page.waitForSelector('.modal');
+    assert.equal((await text(page, '.hist li p')).length, 2);
+    await page.click('.modal .chip-x');
+    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await watcher.waitForSelector('.word.can-history');
+    await watcher.click('[data-wid]');
+    await watcher.waitForSelector('.modal');
     await sleep(200);
     assert.deepEqual(env.errors(), []);
   } finally { await env.stop(); }

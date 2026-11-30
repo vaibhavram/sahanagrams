@@ -311,3 +311,4 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .hist p { margin: 0 0 6px; font-size: 14px; line-height: 1.35; }
 .mini .l.mid { background: var(--soft); box-shadow: 0 2px 0 var(--accent); }
 .hist-key { margin: 0; font-size: 12px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.results-head p.hint { margin-top: 4px; font-size: 13px; opacity: .75; }

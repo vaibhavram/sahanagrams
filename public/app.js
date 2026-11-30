@@ -351,7 +351,7 @@ function Results({ room, onAgain }) {
   const sw = g.bigSwing;
   const fromText = sw && sw.from.map((f) => (f.pid === sw.pid ? (sw.pid === room.me ? 'your own ' : 'their own ') : f.pid === room.me ? 'your ' : f.name + '’s ') + f.text).join(' + ');
   return html`<section class="results" role="status" aria-labelledby="results-h">
-    <div class="results-head"><div><h2 id="results-h">Game over</h2><p>${winnerText(room)}</p></div>
+    <div class="results-head"><div><h2 id="results-h">Game over</h2><p>${winnerText(room)}</p><p class="hint">Tap any word to see how it was made.</p></div>
       ${onAgain && html`<button type="button" class="btn primary sm" onClick=${onAgain}>Play again</button>`}</div>
     <ol class="board">${board.map((r, i) => html`<li key=${r.p.id} class=${rank(i) === 1 && r.pts > 0 ? 'top' : ''}>
       <span class="place">${rank(i)}</span><span class="who">${r.p.name}${r.p.id === room.me ? ' (you)' : ''}</span>
@@ -501,7 +501,7 @@ function Game({ room, act, watching, isHost }) {
   const [selected, setSelected] = useState([]);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState(null); // id of the word whose history is open (while paused)
+  const [history, setHistory] = useState(null); // id of the word whose history is open (while paused or at the end)
   const inputRef = useRef(null);
   useClaimAnimation(g);
   useFlipDing(g);
@@ -536,7 +536,8 @@ function Game({ room, act, watching, isHost }) {
 
   const bagEmpty = !g.bagLeft;
   const paused = !!g.paused && !g.over;
-  useEffect(() => { if (history && (!paused || !allIds.has(history))) setHistory(null); }); // resumed, or the word's gone
+  const canHistory = paused || g.over; // tapping a word shows its history instead of selecting it
+  useEffect(() => { if (history && (!canHistory || !allIds.has(history))) setHistory(null); }); // resumed, or the word's gone
   const myTurn = g.flipper === room.me;
   const flipper = room.players.find((p) => p.id === g.flipper);
   const canFlip = myTurn && !bagEmpty && !g.over && !paused && !watching;
@@ -629,7 +630,7 @@ function Game({ room, act, watching, isHost }) {
     : (flipper ? flipper.name : 'Someone') + ' is about to flip…';
 
   return html`<div class="game">
-    ${history && paused && html`<${WordHistory} origins=${g.origins || {}} wid=${history} me=${room.me} onClose=${() => setHistory(null)} />`}
+    ${history && canHistory && html`<${WordHistory} origins=${g.origins || {}} wid=${history} me=${room.me} onClose=${() => setHistory(null)} />`}
     <main class=${'left' + (g.over ? ' done' : '')}>
       ${g.over && html`<${Results} room=${room} onAgain=${isHost ? () => act('restart').catch(() => {}) : null} />`}
       ${paused && html`<div class="over" role="status"><b>Paused</b>
@@ -699,9 +700,9 @@ function Game({ room, act, watching, isHost }) {
             <div class="words">
               ${p.words.map((w) => {
                 const on = selected.includes(w.id);
-                return html`<button type="button" key=${w.id} data-wid=${w.id} class=${'word' + (on ? ' on' : '') + (w.id === latestWid ? ' latest' : '') + (paused ? ' can-history' : '')} disabled=${g.over || (watching && !paused)} aria-pressed=${paused ? undefined : on ? 'true' : 'false'}
-                  aria-label=${paused ? 'History of ' + w.text : (on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)}
-                  title=${paused ? 'See how ' + w.text + ' was made' : undefined} onClick=${() => (paused ? setHistory(w.id) : toggle(w.id))}>
+                return html`<button type="button" key=${w.id} data-wid=${w.id} class=${'word' + (on ? ' on' : '') + (w.id === latestWid ? ' latest' : '') + (canHistory ? ' can-history' : '')} disabled=${watching && !canHistory} aria-pressed=${canHistory ? undefined : on ? 'true' : 'false'}
+                  aria-label=${canHistory ? 'History of ' + w.text : (on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)}
+                  title=${canHistory ? 'See how ' + w.text + ' was made' : undefined} onClick=${() => (canHistory ? setHistory(w.id) : toggle(w.id))}>
                   <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
                 </button>`;
               })}

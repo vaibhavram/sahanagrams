@@ -68,7 +68,7 @@ Two columns, left 1/3 and right 2/3 (Vaibhav wanted the player panes to get most
   3. The turn pill ("Your turn: press Enter to flip") and the word bar, bottom left. Pressing Enter with an empty box on your turn flips a tile; there is no separate flip button.
   4. The play-by-play under the word bar, in a short box that scrolls. It moved here from the right column so the players get the full height.
 - **Right:**
-  - Every player's words, including yours with "(you)", in one vertical column of cards. The cards take the column's full height and scroll by themselves. Word tiles are kept small (27×30) so late-game tables fit.
+  - Every player's words, including yours with "(you)", in one vertical column of cards. The cards take the column's full height and scroll by themselves. Word tiles are kept small (27×30) so late-game tables fit. If they still don't fit (5 players, short screens), `fitWords` in app.js steps the cards and tiles down to `dense` (23×26) then `denser` (19×22), whichever is the biggest that fits; past that the column scrolls. Checked with a full 5-player game: normal size fits at 1280×720 and up, dense at 1366×650, denser at 1280×560.
 
 Under 860px wide it falls back to one column that scrolls, with the play-by-play last.
 
@@ -111,7 +111,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
   - Link previews (iMessage, Messenger…): Open Graph tags in `public/index.html` point at `public/og.jpg` (1200×630, JPEG to keep it small). `serveInvite` in `server.js` changes the preview title for `/ABCD` links to "Join my Sahanagrams game · ABCD". The image and `apple-touch-icon.png` are drawn in `scripts/og/og.html` and rendered by `scripts/og/render.mjs` (puppeteer-core + Chrome).
   - The host's "Back to lobby" moves everyone. Guests get "Leave" instead, and their words stay on the table.
   - Watching (Vaibhav, 2026-11-29): anyone can join to watch ("or just watch" on the home screen), and anyone who joins once the game has started (or when it's full) watches. Watchers are `room.watchers` ({id, token, name, next}), not players: they see the whole game but every game move (`player()` in server.js) refuses them. In the lobby, "Play instead" / "Just watch instead" switch right away (same id and token). During a game a watcher can tap "Play next game" (`next`), which seats them on restart or back to lobby. Players can't switch to watching mid-game. A same-name rejoin still takes back a player's seat. Who's watching is an eye-and-count chip in the game header (tap for names, in a floating popover), so it takes no room from the board. A watcher's own "You're watching / Play next game" bar sits where the word bar would be.
-  - Restart (Vaibhav, 2026-11-29): the host's restart icon (with a confirm mid-game) and "Play again" on the end screen start a fresh game straight away with the same settings and players, plus watchers who asked to play. Players who left are dropped.
+  - Restart (Vaibhav, 2026-11-29): the host's restart icon (with a confirm mid-game) and "Play again" (in the dark Game over box on the end screen) start a fresh game straight away with the same settings and players, plus watchers who asked to play. Players who left are dropped.
   - Joining with an offline player's name takes that seat back.
   - An offline flipper is skipped after 8 s.
   - At most 5 players (Vaibhav, 2026-11-29; was 8). Anyone joining a full room watches.

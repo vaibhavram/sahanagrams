@@ -335,7 +335,7 @@ function logText(e, me) {
 const tilesOf = (text) => html`<span class="mini">${text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>`;
 
 // End of game: the leaderboard, the longest word on the table, and the steal that moved the scores most.
-function Results({ room }) {
+function Results({ room, onAgain }) {
   const g = room.game;
   const you = (pid, name) => (pid === room.me ? 'You' : name);
   const board = room.players.map((p) => ({ p, pts: score(p) })).sort((a, b) => b.pts - a.pts);
@@ -346,7 +346,8 @@ function Results({ room }) {
   const sw = g.bigSwing;
   const fromText = sw && sw.from.map((f) => (f.pid === sw.pid ? (sw.pid === room.me ? 'your own ' : 'their own ') : f.pid === room.me ? 'your ' : f.name + '’s ') + f.text).join(' + ');
   return html`<section class="results" role="status" aria-labelledby="results-h">
-    <div class="results-head"><h2 id="results-h">Game over</h2><p>${winnerText(room)}</p></div>
+    <div class="results-head"><div><h2 id="results-h">Game over</h2><p>${winnerText(room)}</p></div>
+      ${onAgain && html`<button type="button" class="btn primary sm" onClick=${onAgain}>Play again</button>`}</div>
     <ol class="board">${board.map((r, i) => html`<li key=${r.p.id} class=${rank(i) === 1 && r.pts > 0 ? 'top' : ''}>
       <span class="place">${rank(i)}</span><span class="who">${r.p.name}${r.p.id === room.me ? ' (you)' : ''}</span>
       <span class="n">${r.p.words.length} ${r.p.words.length === 1 ? 'word' : 'words'}</span><b>${r.pts}<small> pts</small></b>
@@ -581,6 +582,15 @@ function Game({ room, act, watching, isHost }) {
     ro.observe(poolRef.current);
     return () => ro.disconnect();
   }, []);
+  // late in a big game the words may not fit: shrink the tiles a step or two until they do
+  const playersRef = useRef(null);
+  useLayoutEffect(() => fitWords(playersRef.current));
+  useEffect(() => {
+    const on = () => fitWords(playersRef.current);
+    addEventListener('resize', on);
+    return () => removeEventListener('resize', on);
+  }, []);
+
   const spotsRef = useRef({});
   const spots = spotsRef.current;
   for (const id of Object.keys(spots)) if (!g.pool.some((t) => t.id === id)) delete spots[id];
@@ -606,8 +616,7 @@ function Game({ room, act, watching, isHost }) {
 
   return html`<div class="game">
     <main class=${'left' + (g.over ? ' done' : '')}>
-      ${g.over && html`<${Results} room=${room} />`}
-      ${g.over && isHost && html`<div class="again"><button type="button" class="btn primary" onClick=${() => act('restart').catch((e) => setMsg({ ok: false, text: e.message }))}>Play again</button></div>`}
+      ${g.over && html`<${Results} room=${room} onAgain=${isHost ? () => act('restart').catch(() => {}) : null} />`}
       ${paused && html`<div class="over" role="status"><b>Paused</b>
         <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some(canUndo) ? ' A word shouldn’t count? Undo it in the play by play.' : ''}</span>
         ${!watching && html`<button type="button" class="btn primary sm resume" onClick=${() => act('resume').catch((e) => setMsg({ ok: false, text: e.message }))}>Resume</button>`}
@@ -658,7 +667,7 @@ function Game({ room, act, watching, isHost }) {
 
     <section class="right" aria-labelledby="table-h">
       <h2 id="table-h" class="sr">Words</h2>
-      <div class="players">
+      <div class="players" ref=${playersRef}>
         ${ordered.map((p) => {
           const flipping = p.id === g.flipper && !g.over && !bagEmpty;
           return html`<section key=${p.id} class=${'player' + (flipping ? ' flipping' : '') + (p.online && !p.left ? '' : ' off')}>
@@ -684,6 +693,19 @@ function Game({ room, act, watching, isHost }) {
       </div>
     </section>
   </div>`;
+}
+
+// Picks the biggest word-tile size at which every player's words fit without scrolling.
+// Set on the element directly (Preact leaves it alone, since the className it renders never changes).
+const FIT = ['dense', 'denser'];
+function fitWords(el) {
+  if (!el) return;
+  el.classList.remove(...FIT);
+  for (const c of FIT) {
+    if (el.scrollHeight <= el.clientHeight + 1) return;
+    el.classList.remove(...FIT);
+    el.classList.add(c);
+  }
 }
 
 // shown to watchers during a game: who else is watching, and a way to play in the next game

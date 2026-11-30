@@ -201,7 +201,8 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 
 /* end of game: leaderboard and awards */
 .results { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 4px 6px 2px; }
-.results-head { background: var(--ink); color: var(--bg); border-radius: 16px; padding: 12px 16px; }
+.results-head { background: var(--ink); color: var(--bg); border-radius: 16px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; }
+.results-head .btn { flex: none; box-shadow: none; }
 .results-head h2 { margin: 0; font: 700 26px Fredoka, sans-serif; }
 .results-head p { margin: 2px 0 0; font-size: 15px; }
 .board { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
@@ -264,8 +265,20 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .seat-switch { margin: -8px 0 0; font-size: 14px; color: var(--muted); }
 .watching { background: var(--soft); border: 2px solid var(--line); border-radius: 16px; padding: 6px 8px 6px 16px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; flex: none; font-size: 15px; }
 .watching > :last-child { margin-left: auto; }
-.again { display: flex; justify-content: center; flex: none; }
 .watch-count { position: relative; }
 .watch-count .btn { padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font-weight: 800; }
 .watch-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: 150px; background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 700; text-align: left; box-shadow: 0 4px 0 var(--ink); }
 .watch-pop b { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+
+/* big games: when the words stop fitting, the cards and tiles shrink a step (fitWords in app.js) */
+.players.dense { gap: 7px; }
+.players.dense .player, .players.denser .player { padding: 6px 12px 7px; gap: 2px; }
+.players.dense .player h3, .players.denser .player h3 { font-size: 16px; }
+.players.dense .score, .players.denser .score { font-size: 19px; }
+.players.dense .word { padding: 2px 2px 5px; gap: 4px; }
+.players.dense .word .l { width: 23px; height: 26px; font-size: 15px; border-radius: 4px; box-shadow: 0 2px 0 var(--tile-edge), 0 4px 5px rgba(42,32,16,.15); }
+.players.denser { gap: 5px; }
+.players.denser .words { gap: 1px 3px; }
+.players.denser .word { padding: 1px 1px 4px; gap: 3px; border-radius: 9px; }
+.players.denser .word > span:first-child { gap: 1px; }
+.players.denser .word .l { width: 19px; height: 22px; font-size: 13px; border-radius: 4px; box-shadow: 0 2px 0 var(--tile-edge), 0 3px 4px rgba(42,32,16,.15); }

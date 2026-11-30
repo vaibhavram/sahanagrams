@@ -297,3 +297,17 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .log li.rejected { background: transparent; border: 1.5px dashed var(--field); font-weight: 400; color: var(--muted); }
 .log li.rejected:first-child { background: transparent; }
 .log .undo.accept { background: var(--accent); }
+
+/* word history (tap a word while paused) */
+.word.can-history { cursor: help; }
+.word.can-history:hover { background: var(--soft); }
+.modal-back { position: fixed; inset: 0; z-index: 30; background: rgba(42,32,16,.35); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal { background: #fff; border: 2px solid var(--ink); border-radius: 18px; box-shadow: 0 6px 0 var(--ink); padding: 16px 20px 18px; width: min(520px, 100%); max-height: 80vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; outline: none; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.modal-head h2 { margin: 0; font: 700 22px Fredoka, sans-serif; }
+.hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.hist li { display: flex; gap: 12px; align-items: flex-start; }
+.hist .n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--line); display: flex; align-items: center; justify-content: center; font: 700 13px Fredoka, sans-serif; }
+.hist p { margin: 0 0 6px; font-size: 14px; line-height: 1.35; }
+.mini .l.mid { background: var(--soft); box-shadow: 0 2px 0 var(--accent); }
+.hist-key { margin: 0; font-size: 12px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 6px; }

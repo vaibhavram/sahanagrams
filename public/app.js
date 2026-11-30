@@ -501,6 +501,7 @@ function Game({ room, act, watching, isHost }) {
   const [selected, setSelected] = useState([]);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState(null); // id of the word whose history is open (while paused)
   const inputRef = useRef(null);
   useClaimAnimation(g);
   useFlipDing(g);
@@ -535,6 +536,7 @@ function Game({ room, act, watching, isHost }) {
 
   const bagEmpty = !g.bagLeft;
   const paused = !!g.paused && !g.over;
+  useEffect(() => { if (history && (!paused || !allIds.has(history))) setHistory(null); }); // resumed, or the word's gone
   const myTurn = g.flipper === room.me;
   const flipper = room.players.find((p) => p.id === g.flipper);
   const canFlip = myTurn && !bagEmpty && !g.over && !paused && !watching;
@@ -627,10 +629,11 @@ function Game({ room, act, watching, isHost }) {
     : (flipper ? flipper.name : 'Someone') + ' is about to flip…';
 
   return html`<div class="game">
+    ${history && paused && html`<${WordHistory} origins=${g.origins || {}} wid=${history} me=${room.me} onClose=${() => setHistory(null)} />`}
     <main class=${'left' + (g.over ? ' done' : '')}>
       ${g.over && html`<${Results} room=${room} onAgain=${isHost ? () => act('restart').catch(() => {}) : null} />`}
       ${paused && html`<div class="over" role="status"><b>Paused</b>
-        <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some((e) => e.undo || e.accept) ? ' Fix a word in the play by play: undo one that shouldn’t count, or accept one the word list missed.' : ''}</span>
+        <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some((e) => e.undo || e.accept) ? ' Fix a word in the play by play: undo one that shouldn’t count, or accept one the word list missed.' : ''} Tap a word to see how it was made.</span>
         ${!watching && html`<button type="button" class="btn primary sm resume" onClick=${() => act('resume').catch((e) => setMsg({ ok: false, text: e.message }))}>Resume</button>`}
       </div>`}
       ${!g.over && html`<section class="tiles" aria-label="Tiles">
@@ -696,8 +699,9 @@ function Game({ room, act, watching, isHost }) {
             <div class="words">
               ${p.words.map((w) => {
                 const on = selected.includes(w.id);
-                return html`<button type="button" key=${w.id} data-wid=${w.id} class=${'word' + (on ? ' on' : '') + (w.id === latestWid ? ' latest' : '')} disabled=${g.over || paused || watching} aria-pressed=${on ? 'true' : 'false'}
-                  aria-label=${(on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)} onClick=${() => toggle(w.id)}>
+                return html`<button type="button" key=${w.id} data-wid=${w.id} class=${'word' + (on ? ' on' : '') + (w.id === latestWid ? ' latest' : '') + (paused ? ' can-history' : '')} disabled=${g.over || (watching && !paused)} aria-pressed=${paused ? undefined : on ? 'true' : 'false'}
+                  aria-label=${paused ? 'History of ' + w.text : (on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)}
+                  title=${paused ? 'See how ' + w.text + ' was made' : undefined} onClick=${() => (paused ? setHistory(w.id) : toggle(w.id))}>
                   <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
                 </button>`;
               })}
@@ -720,6 +724,64 @@ function fitWords(el) {
     el.classList.remove(...FIT);
     el.classList.add(c);
   }
+}
+
+// While paused, tapping a word shows how it was made: the first word from the middle, then each
+// steal or extension, oldest first. Branches (two words stolen together) are folded into the timeline.
+function wordSteps(origins, wid) {
+  const steps = [], seen = new Set();
+  const walk = (id) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const o = origins[id];
+    if (!o) return;
+    for (const f of o.from) walk(f.wid);
+    steps.push({ id, ...o });
+  };
+  walk(wid);
+  return steps.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+}
+// The word's tiles, with the ones from the middle marked (the letters not covered by the words it was built from).
+function stepTiles(o) {
+  const left = {};
+  for (const f of o.from) for (const ch of f.text) left[ch] = (left[ch] || 0) + 1;
+  return html`<span class="mini">${o.word.split('').map((ch) => {
+    const old = left[ch] > 0;
+    if (old) left[ch]--;
+    return html`<span class=${'l' + (old ? '' : ' mid')}>${ch}</span>`;
+  })}</span>`;
+}
+function WordHistory({ origins, wid, me, onClose }) {
+  const steps = wordSteps(origins, wid);
+  const last = steps[steps.length - 1];
+  const ref = useRef(null);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    addEventListener('keydown', onKey);
+    if (ref.current) ref.current.focus();
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+  const who = (pid, name) => (pid === me ? 'You' : name);
+  const whose = (f, o) => (f.pid === o.pid ? (o.pid === me ? 'your own ' : 'their own ') : f.pid === me ? 'your ' : (f.name || '?') + '’s ') + f.text;
+  const line = (o) => {
+    if (!o.from.length) return who(o.pid, o.name) + ' made ' + o.word + ' from the middle';
+    const own = o.from.every((f) => f.pid === o.pid);
+    return who(o.pid, o.name) + (own ? ' extended ' : ' stole ') + o.from.map((f) => whose(f, o)).join(' + ') + ' + ' + o.mid.split('').join(' ') + ' → ' + o.word;
+  };
+  return html`<div class="modal-back" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="hist-h" tabindex="-1" ref=${ref}>
+      <div class="modal-head">
+        <h2 id="hist-h">${last ? 'How ' + last.word + ' was made' : 'History'}</h2>
+        <button type="button" class="chip-x" aria-label="Close" onClick=${onClose}>×</button>
+      </div>
+      ${steps.length ? html`<ol class="hist">${steps.map((o, i) => html`<li key=${o.id}>
+        <span class="n">${i + 1}</span>
+        <div><p>${line(o)}</p>${stepTiles(o)}</div>
+      </li>`)}</ol>
+      <p class="hist-key"><span class="mini"><span class="l mid">A</span></span> from the middle</p>`
+      : html`<p>This word was made before word histories were kept.</p>`}
+    </section>
+  </div>`;
 }
 
 // Whole seconds until a local-clock deadline, re-rendering a few times a second while it runs.

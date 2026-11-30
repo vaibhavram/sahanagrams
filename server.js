@@ -111,6 +111,7 @@ function snapshot(room) {
       endNote: g.endNote,
       bigSwing: g.bigSwing || null,
       missed: g.over ? R.missedWord(g) : null, // only at the end, so it's no hint
+      origins: g.paused ? g.origins || {} : undefined, // how each word was made: shown while paused (tap a word)
       endsIn: endsIn(room), // ms until the game ends by itself (counting from the last flip), or null
       // undo/accept: whether that move can be overturned now without touching any move since
       log: g.log.map((x) => {

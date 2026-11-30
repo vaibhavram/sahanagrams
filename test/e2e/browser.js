@@ -82,6 +82,13 @@ export function findMove(s, { poolOnly = false } = {}) {
   return m ? { word: m.word, selected: m.chosen.map((c) => c.w.id) } : null;
 }
 
+// A word that steals the given table word (plus tiles from the middle), or null.
+export function findSteal(s, w) {
+  const moves = R.scan(dict(), R.cleanSettings(s.settings), { pool: s.game.pool }, [{ id: 'x', words: [w] }], { limit: 400 });
+  const m = moves.find((x) => x.chosen.length);
+  return m ? { word: m.word, selected: [w.id] } : null;
+}
+
 // A made-up word from the middle's letters that isn't in the word list (for reject/accept tests).
 export function findNonWord(s) {
   const letters = s.game.pool.map((t) => t.ch);

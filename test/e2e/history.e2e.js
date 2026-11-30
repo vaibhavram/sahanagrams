@@ -1,0 +1,61 @@
+// Tapping a word while paused shows how it was made: from the middle, then each steal.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, text, waitText, findMove, findSteal, apiGame, flipOnce, sleep } from './browser.js';
+
+test('while paused, tapping a word shows its history', async () => {
+  const env = await setup();
+  try {
+    const { code, tokens } = await apiGame(env, ['Vaibhav', 'Sahana'], { bag: 'half' });
+    // Vaibhav makes a word from the middle, then Sahana steals it once she can
+    let first = null;
+    for (let i = 0; i < 30 && !first; i++) { await flipOnce(env, code, tokens); first = findMove(await env.state(code, tokens.Vaibhav), { poolOnly: true }); }
+    assert.ok(first, 'a first word');
+    assert.equal((await env.post('claim', { code, token: tokens.Vaibhav, word: first.word })).status, 200);
+    let s = await env.state(code, tokens.Sahana);
+    const made = s.players.find((p) => p.name === 'Vaibhav').words[0];
+    let steal = null;
+    for (let i = 0; i < 60 && !steal; i++) {
+      steal = findSteal(s, made);
+      if (!steal) { await flipOnce(env, code, tokens); s = await env.state(code, tokens.Sahana); }
+    }
+    assert.ok(steal, 'a steal of ' + made.text);
+    const r = await env.post('claim', { code, token: tokens.Sahana, word: steal.word, selected: steal.selected });
+    assert.equal(r.status, 200, r.error);
+
+    const page = await env.open(code, tokens.Vaibhav);
+    const watcher = await env.person();
+    await watcher.goto(env.base + '/' + code);
+    await watcher.type('#name-input', 'Mira');
+    await watcher.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Join').click());
+    await watcher.waitForSelector('.watching');
+
+    // not while playing: tapping a word selects it for a steal instead
+    await page.click('[data-wid]');
+    assert.equal(await page.$('.modal'), null);
+    await page.click('[data-wid]'); // unselect
+    await page.click('[aria-label=Pause]');
+    await page.waitForSelector('.word.can-history');
+    await page.click('[data-wid]');
+    await page.waitForSelector('.modal');
+    assert.equal((await text(page, '#hist-h'))[0], 'How ' + steal.word + ' was made');
+    const steps = await text(page, '.hist li p');
+    assert.equal(steps.length, 2, steps.join(' | '));
+    assert.equal(steps[0], 'You made ' + first.word + ' from the middle');
+    assert.match(steps[1], new RegExp('^Sahana stole your ' + first.word + ' \\+ [A-Z ]+ → ' + steal.word + '$'));
+    // the tiles from the middle are marked: all of the first word, and the added letters of the steal
+    const marked = await page.evaluate(() => [...document.querySelectorAll('.hist li')].map((li) => li.querySelectorAll('.l.mid').length));
+    assert.deepEqual(marked, [first.word.length, steal.word.length - first.word.length]);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.modal'));
+
+    // watchers can look too, and resuming closes it
+    await watcher.waitForSelector('.word.can-history');
+    await watcher.click('[data-wid]');
+    await watcher.waitForSelector('.modal');
+    await page.click('[aria-label=Resume]');
+    await watcher.waitForFunction(() => !document.querySelector('.modal'));
+    await sleep(200);
+    assert.deepEqual(env.errors(), []);
+  } finally { await env.stop(); }
+});

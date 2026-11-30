@@ -289,3 +289,24 @@ test('an undone word stops counting for the rest of the game, until someone acce
   assert.equal(claim(S(), st, 'CAT').word, 'CAT');                    // the other C, A, T: CAT counts again
   assert.ok(R.gameWord(dict, S(), st.g, 'CAT'));
 });
+
+test('each word remembers how it was made, through every steal', () => {
+  const st = setup('CATRSE', { a: [], b: [] });
+  R.commit(st.g, st.players, 'a', claim(S(), st, 'CAT'));                         // a: CAT from the middle
+  const cat = st.players[0].words[0].id;
+  R.commit(st.g, st.players, 'b', claim(S(), st, 'CART', [cat]));                 // b steals it: + R
+  const cart = st.players[1].words[0].id;
+  R.commit(st.g, st.players, 'b', claim(S(), st, 'CRATES', [cart]));              // b extends their own: + E S
+  const crates = st.players[1].words[0];
+  const o = st.g.origins;
+  assert.deepEqual(o[cat], { word: 'CAT', pid: 'a', name: 'a', mid: 'CAT', from: [] });
+  assert.deepEqual(o[cart].from, [{ wid: cat, text: 'CAT', pid: 'a', name: 'a' }]);
+  assert.equal(o[cart].mid, 'R');
+  assert.equal(o[crates.id].mid, 'ES');
+  assert.deepEqual(o[crates.id].from.map((f) => [f.text, f.pid]), [['CART', 'b']]);
+  // undo doesn't lose it: CART is back, with its history intact
+  st.g.paused = { pid: 'a', name: 'a' };
+  R.undoClaim(st.g, st.players, st.g.log[0].id, 'a');
+  assert.equal(st.players[1].words[0].id, cart);
+  assert.equal(o[cart].word, 'CART');
+});

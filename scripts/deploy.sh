@@ -15,10 +15,11 @@ fi
 npm run check
 git push
 railway redeploy --service sahanagrams --from-source --yes
+sleep 5 # the new deployment takes a moment to show up in the list
 
 status=""
 for i in $(seq 1 60); do
-  status=$(railway deployment list --service sahanagrams --json 2>/dev/null | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const j=JSON.parse(d);console.log((j[0]||(j.deployments||[])[0]||{}).status||"")})')
+  status=$(railway deployment list --service sahanagrams --json 2>/dev/null | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{let j=[];try{j=JSON.parse(d)}catch{}console.log((j[0]||(j.deployments||[])[0]||{}).status||"")})' || true)
   echo "deploy: $status"
   case "$status" in
     SUCCESS) break ;;

@@ -1,0 +1,40 @@
+// Room on screen: a full 5-player game, played to the end through the API, must leave every word
+// visible without scrolling on common laptop sizes, and the phone layout mustn't scroll sideways.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, findMove, apiGame, flipOnce, sleep } from './browser.js';
+
+test('every word fits on screen at the end of a full 5-player game', async () => {
+  const env = await setup();
+  try {
+    const names = ['Vaibhav', 'Sahana', 'Mira', 'Leo', 'Ana'];
+    const { code, tokens } = await apiGame(env, names, { bag: 'full' });
+    // play: flip, then the longest word anyone can make (steals included), by a different player each time
+    let turn = 0;
+    for (let i = 0; i < 400; i++) {
+      const s = await env.state(code, tokens.Vaibhav);
+      if (s.game.over) break;
+      const m = findMove(s);
+      if (m && Math.random() < 0.6) {
+        const who = names[turn++ % names.length];
+        await env.post('claim', { code, token: tokens[who], word: m.word, selected: m.selected });
+      } else if (!(await flipOnce(env, code, tokens)) && !m) break;
+    }
+    const s = await env.state(code, tokens.Vaibhav);
+    const onTable = s.players.reduce((n, p) => n + p.words.reduce((k, w) => k + w.text.length, 0), 0);
+    assert.ok(onTable > 100, 'a crowded table: ' + onTable + ' tiles in words');
+
+    const page = await env.open(code, tokens.Vaibhav);
+    for (const [w, h] of [[1920, 960], [1440, 790], [1366, 650], [1280, 720], [1280, 560]]) {
+      await page.setViewport({ width: w, height: h });
+      await sleep(300);
+      const fit = await page.evaluate(() => { const p = document.querySelector('.players'); return { client: p.clientHeight, scroll: p.scrollHeight, cls: p.className }; });
+      assert.ok(fit.scroll <= fit.client + 1, `${w}×${h}: words overflow (${fit.scroll} > ${fit.client}, ${fit.cls})`);
+    }
+    await page.setViewport({ width: 390, height: 844 });
+    await sleep(300);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(wide <= 0, 'phone layout scrolls sideways by ' + wide + 'px');
+    assert.deepEqual(env.errors(), []);
+  } finally { await env.stop(); }
+});

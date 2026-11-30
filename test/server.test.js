@@ -1,54 +1,17 @@
 // Starts the real server and plays through it over HTTP as two players.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { startServer, api, stateOf, flipAll as flipAllWith } from './helpers.js';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 3900 + Math.floor(Math.random() * 90);
-const BASE = `http://localhost:${PORT}`;
-let proc;
-
+let server, post, state, BASE;
 test.before(async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-'));
-  proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), STATE_DIR: dir, RAILWAY_VOLUME_MOUNT_PATH: '' }, stdio: 'ignore' });
-  for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(BASE + '/healthz')).ok) return; } catch {}
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error('server did not start');
+  server = await startServer();
+  BASE = server.base;
+  post = api(BASE);
+  state = stateOf(BASE);
 });
-test.after(() => proc && proc.kill());
-
-const post = async (action, body) => {
-  const r = await fetch(`${BASE}/api/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  return { status: r.status, ...(await r.json()) };
-};
-
-// reads the first state message from a player's live stream
-async function state(code, token) {
-  const ctl = new AbortController();
-  const r = await fetch(`${BASE}/events?code=${code}&token=${token}`, { signal: ctl.signal });
-  const reader = r.body.getReader();
-  let buf = '';
-  for (;;) {
-    const { value } = await reader.read();
-    buf += new TextDecoder().decode(value);
-    // skip the one-off "layout" event; the first plain message is the state
-    const blocks = buf.split('\n\n').slice(0, -1);
-    const m = blocks.find((b) => b.startsWith('data: '));
-    if (m) {
-      ctl.abort();
-      const s = JSON.parse(m.slice(6));
-      const l = blocks.find((b) => b.startsWith('event: layout'));
-      if (l) s.layout = JSON.parse(l.split('data: ')[1]);
-      return s;
-    }
-  }
-}
+test.after(() => server && server.stop());
+const flipAll = (code, tokens) => flipAllWith(post, code, tokens);
 
 test('create, join, play, and a race for the same tiles', async () => {
   const a = await post('create', { name: 'Vaibhav', settings: { bag: 'half' } });
@@ -275,4 +238,32 @@ test('a word the list turns down shows in the play by play, and can be accepted 
   assert.equal(s.game.log[0].t, 'claim');
   assert.equal(s.game.log[0].accepted.name, 'Host');
   assert.equal(s.game.log[0].undo, true);                          // and it can be undone again
+});
+
+test('once the bag is empty the game ends after the set time with no new word; pausing stops the clock', async () => {
+  assert.equal((await post('create', { name: 'X', settings: { endAfter: 15 } })).status, 200);
+  const a = await post('create', { name: 'Host', settings: { bag: 'half', endAfter: 10 } });
+  const b = await post('join', { name: 'Guest', code: a.code });
+  let s = await state(a.code, a.token);
+  assert.equal(s.settings.endAfter, 10);
+  await post('settings', { code: a.code, token: a.token, settings: { endAfter: 15 } }); // not an option: unchanged
+  assert.equal((await state(a.code, a.token)).settings.endAfter, 10);
+  await post('start', { code: a.code, token: a.token });
+  assert.equal((await state(a.code, a.token)).game.endsIn, null);      // no clock while there are tiles to flip
+  await flipAll(a.code, [a.token, b.token]);
+  s = await state(a.code, a.token);
+  assert.equal(s.game.bagLeft, 0);
+  assert.ok(s.game.endsIn > 9000 && s.game.endsIn <= 10000, String(s.game.endsIn));
+  await post('pause', { code: a.code, token: b.token });
+  assert.equal((await state(a.code, a.token)).game.endsIn, null);
+  await new Promise((r) => setTimeout(r, 1500));
+  await post('resume', { code: a.code, token: b.token });
+  s = await state(a.code, a.token);
+  assert.ok(s.game.endsIn > 9000, 'resume restarts the clock: ' + s.game.endsIn);
+  assert.equal(s.game.over, false);
+  await new Promise((r) => setTimeout(r, 10800));
+  s = await state(a.code, a.token);
+  assert.equal(s.game.over, true);
+  assert.match(s.game.endNote, /Time’s up: no new word for 10 seconds/);
+  assert.equal(s.game.endsIn, null);
 });

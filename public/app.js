@@ -8,7 +8,7 @@ const ls = {
 const tokKey = (code) => 'sg:tok:' + code;
 const FULL = { A:13,B:3,C:3,D:6,E:18,F:3,G:4,H:3,I:12,J:2,K:2,L:5,M:3,N:8,O:11,P:3,Q:2,R:9,S:6,T:9,U:6,V:3,W:3,X:2,Y:3,Z:2 };
 const bagSize = (bag) => Object.values(FULL).reduce((a, n) => a + (bag === 'half' ? Math.max(1, Math.round(n / 2)) : n), 0);
-const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, bag: 'full', autoFlip: 0 };
+const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, bag: 'full', autoFlip: 0, endAfter: 10 };
 const MAX_SEATS = 5; // matches MAX_PLAYERS on the server
 const ROT = [-4, 3, -2, 4, -3, 2, -4, 3, -2, 4, -3];
 const score = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
@@ -36,6 +36,7 @@ function useRoom(code, token, onGone) {
       es.onmessage = (e) => {
         const r = JSON.parse(e.data);
         if (r.game) r.game.layout = layout && layout.seed === r.game.seed ? layout.spots : [];
+        if (r.game) r.game.endsAt = r.game.endsIn == null ? null : Date.now() + r.game.endsIn; // local clock
         setRoom(r); setOnline(true);
       };
       es.onerror = () => {
@@ -214,6 +215,9 @@ function Settings({ s, set, label, onBack, onSave }) {
     <fieldset><legend>If the flipper stalls, flip for them after</legend>
       <div class="opts">${[[0, 'Never'], [10, '10 seconds'], [30, '30 seconds']].map(([n, l]) => o('autoflip', 'autoFlip', n, l))}</div>
     </fieldset>
+    <fieldset><legend>Once the bag is empty, end the game after this long with no new word</legend>
+      <div class="opts">${[10, 20, 30].map((n) => o('endafter', 'endAfter', n, n + ' seconds'))}</div>
+    </fieldset>
     <div class="actions">
       <button type="button" class="btn" onClick=${onBack}>Back</button>
       <button type="button" class="btn primary" onClick=${onSave}>${label}</button>
@@ -230,6 +234,7 @@ function settingLines(s, hasBots) {
       : s.blockRelated ? 'Steals can’t make a related form like WORK → WORKER' : 'Any steal that makes a real word counts',
     (s.bag === 'half' ? 'Half bag, ' : 'Full bag, ') + bagSize(s.bag) + ' tiles',
     s.autoFlip ? 'Auto-flip after ' + s.autoFlip + ' seconds' : 'No auto-flip',
+    'Ends ' + (s.endAfter || 10) + ' seconds after the bag empties, unless someone makes a word',
   ];
   return lines;
 }
@@ -612,9 +617,10 @@ function Game({ room, act, watching, isHost }) {
     spots[t.id] = { x: best.x, y: best.y };
   }
 
+  const left = useCountdown(g.endsAt);
   const turnText = g.over ? 'Game finished'
     : paused ? 'Paused'
-    : bagEmpty ? 'The bag is empty. Keep calling words!'
+    : bagEmpty ? (left != null ? `The bag is empty. Game ends in ${left}s unless someone makes a word` : 'The bag is empty. Keep calling words!')
     : myTurn && !watching ? 'Your turn: press Enter to flip'
     : (flipper ? flipper.name : 'Someone') + ' is about to flip…';
 
@@ -632,7 +638,7 @@ function Game({ room, act, watching, isHost }) {
         <div class=${'pool' + (paused ? ' down' : '')} ref=${poolRef}>
           ${g.pool.map((t) => {
             const sp = spots[t.id] || { x: 50, y: 50 };
-            return html`<div key=${t.id} data-tid=${t.id} data-rot=${t.rot || 0} class=${t.id === g.lastFlip && !paused ? 'new' : ''}
+            return html`<div key=${t.id} data-tid=${t.id} data-rot=${t.rot || 0} class=${t.id === g.lastFlip ? 'new' : ''}
               style=${`left:calc(${sp.x}% - ${TILE_W / 2}px);top:calc(${sp.y}% - ${TILE_H / 2}px);transform:rotate(${t.rot || 0}deg)`}>${t.ch}</div>`;
           })}
         </div>
@@ -712,6 +718,17 @@ function fitWords(el) {
     el.classList.remove(...FIT);
     el.classList.add(c);
   }
+}
+
+// Whole seconds until a local-clock deadline, re-rendering a few times a second while it runs.
+function useCountdown(endsAt) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!endsAt) return;
+    const t = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(t);
+  }, [endsAt]);
+  return endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : null;
 }
 
 // shown to watchers during a game: who else is watching, and a way to play in the next game

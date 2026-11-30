@@ -45,6 +45,7 @@ try {
 for (const r of rooms.values()) {
   R.upgradeGame(r.game);
   r.watchers ||= [];
+  r.settings.endAfter ||= R.DEFAULT_SETTINGS.endAfter; // rooms saved before the setting existed
   for (const p of r.players) p.offSince = Date.now(); // nobody is connected yet
 }
 
@@ -110,6 +111,7 @@ function snapshot(room) {
       endNote: g.endNote,
       bigSwing: g.bigSwing || null,
       missed: g.over ? R.missedWord(g) : null, // only at the end, so it's no hint
+      endsIn: endsIn(room), // ms until the game ends by itself (bag empty, no new word), or null
       // undo/accept: whether that move can be overturned now without touching any move since
       log: g.log.map((x) => {
         const { took, prevFlipper, prevSwing, rem, flips, ...e } = x;
@@ -119,6 +121,15 @@ function snapshot(room) {
       }),
     },
   };
+}
+
+// Once the bag is empty, the game ends after settings.endAfter seconds without a new word.
+// Every flip, claim, undo, accept and resume restarts the count (they all set lastAction), and pausing stops it.
+const endMs = (room) => (room.settings.endAfter || R.DEFAULT_SETTINGS.endAfter) * 1000;
+function endsIn(room) {
+  const g = room.game;
+  if (!g || g.over || g.paused || g.bag.length) return null;
+  return Math.max(0, g.lastAction + endMs(room) - Date.now());
 }
 
 // The face-down tile layout never changes during a game, so each browser gets it once.
@@ -403,7 +414,8 @@ const ACTIONS = {
     const g = room.game;
     if (!g.paused) return;
     g.paused = null;
-    g.lastAction = Date.now(); // auto-flip and bots start counting again from now
+    g.lastAction = Date.now(); // auto-flip, bots and the end timer start counting again from now
+    R.endCheck(dict, room.settings, g, room.players); // an undo or accept may have left nothing to make
     changed(room);
   },
 
@@ -474,7 +486,14 @@ setInterval(() => {
     const g = room.game;
     if (room.phase !== 'game' || !g || g.over || g.paused) continue;
     if (botTurn(room, now)) { changed(room); continue; }
-    if (!g.bag.length) continue;
+    if (!g.bag.length) {
+      if (now - g.lastAction >= endMs(room)) {
+        g.over = true;
+        g.endNote = 'Time’s up: no new word for ' + endMs(room) / 1000 + ' seconds once the bag was empty.';
+        changed(room);
+      }
+      continue;
+    }
     const f = room.players.find((p) => p.id === g.flipper);
     if (f && f.bot && !f.left && now - g.lastAction > BOT_FLIP_MS) { doFlip(room, f.id); changed(room); continue; }
     const auto = room.settings.autoFlip;

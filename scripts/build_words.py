@@ -106,7 +106,9 @@ for raw in open(src, encoding='utf-8'):
 # MIX and MMM look like numerals but are real words.
 NUMERAL_RE = re.compile(r'^m{0,4}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$')
 NOT_NUMERALS = {'mix', 'mmm'}
-def keep(w): return len(w) >= 3 and (w in NOT_NUMERALS or not NUMERAL_RE.match(w))
+# words Vaibhav took out by hand (2026-11-30): not real words for this game
+BLOCKED = {'nth', 'psst', 'pwn', 'pwns'}
+def keep(w): return len(w) >= 3 and w not in BLOCKED and (w in NOT_NUMERALS or not NUMERAL_RE.match(w))
 
 for k in list(fams):
     fams[k] = set(w for w in fams[k] if keep(w))

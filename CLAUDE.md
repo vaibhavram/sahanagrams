@@ -21,7 +21,7 @@ A Bananagrams variant invented by Vaibhav and friends, named after their friend 
 
 ## Host settings (more coming after playtesting)
 
-Words allowed (everyday or full list) · shortest word (3/4/5) · block plurals and tenses (on/off) · block related forms (on/off) · bag (full 144 or half 79) · auto-flip if the flipper stalls (Never/10/30 s, a toggle like shortest word; 20 s was dropped 2026-11-29, old rooms keep it until the host changes it). Bot strength isn't a game setting: each bot has its own (below).
+Words allowed (everyday or full list) · shortest word (3/4/5) · block plurals and tenses (on/off) · block related forms (on/off) · bag (full 144 or half 79) · auto-flip if the flipper stalls (Never/10/30 s, a toggle like shortest word; 20 s was dropped 2026-11-29, old rooms keep it until the host changes it) · once the bag is empty, end the game after 10/20/30 s with no new word (default 10). Bot strength isn't a game setting: each bot has its own (below).
 
 Claim animation (`useClaimAnimation` in `public/app.js`): every player sees it for every claim.
 - Grab from the middle: the tiles fly from the pool into the new word.
@@ -42,7 +42,9 @@ Turn indicator: an orange dot next to the flipper's name in their card (Vaibhav'
 
 Highlights: the most recently flipped tile and the most recently made word (not undone) have yellow tiles.
 
-Pause: anyone in the game can pause or resume, with the Pause button or Space (it works inside the word bar too, since words never contain spaces). Key hints (Enter, Space) show under the word bar, except on touch-only devices. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words. Face-down tiles keep the exact size and spot they had face up, and on wide screens the Paused banner floats over the top of the left column so nothing below it moves (Vaibhav noticed the tiles growing and jumping, 2026-11-29). Claim animations copy the destination tile's font size, so they match the smaller tiles in crowded games.
+Pause: anyone in the game can pause or resume, with the Pause button or Space (it works inside the word bar too, since words never contain spaces). Key hints (Enter, Space) show under the word bar, except on touch-only devices. While the game is paused, nothing can be flipped or claimed, bots and auto-flip stop, and the middle tiles are sent face down so nobody can keep looking for words. Face-down tiles keep the exact size and spot they had face up (the newest tile keeps its `new` class while paused, so its pop-in doesn't replay on resume), and on wide screens the Paused banner floats over the top of the left column so nothing below it moves (Vaibhav noticed the tiles growing and jumping, 2026-11-29). Claim animations copy the destination tile's font size, so they match the smaller tiles in crowded games.
+
+How a game ends: by itself once the bag is empty and no word can be made (`endCheck`, also run on resume, since an undo or accept while paused can leave nothing to make); by the end timer (Vaibhav, 2026-11-30): once the bag is empty, `settings.endAfter` seconds (10/20/30, default 10) with no new word ends it. Every flip, claim, undo, accept and resume restarts the count (they set `lastAction`) and pausing stops it. The server sends `endsIn` (ms), the page turns it into a local deadline and shows "Game ends in 7s unless someone makes a word"; or by anyone pressing "Nobody can make a word? End it".
 
 End of game (Vaibhav's request): the left column swaps the tiles and word bar for a results panel (`Results` in `public/app.js`).
 - Leaderboard: every player with place, word count and points. Ties share a place.
@@ -85,6 +87,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
     - The parser follows SCOWL's documented format.
       - It reads spelling tags (`A`/`B`/`_v`…), definition notes `{…}`, usage notes `(…)` and `(a | ~: b)` alternatives.
       - Roman numerals (XXIII, LXIV; SCOWL has them as everyday words) are dropped, except MIX and MMM (Vaibhav, 2026-11-29).
+      - NTH, PSST, PWN and PWNS are dropped by hand (`BLOCKED` in the script; Vaibhav, 2026-11-30).
       - British-only spellings, rare variants, uncommon or "inapplicable" plurals (ABANDONMENTS) and vulgar words go in the full list only. Offensive words and archaic or misspelt forms are dropped.
       - Before 2026-11-28 it skipped all of these, which lost COLOR, OKAY and DIE and invented about 10k junk words like CHILDS and AUTHORITYS.
     - `npm test` has a regression test for this.
@@ -103,7 +106,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
   - Static files are kept in memory, gzipped, with ETags, so a repeat visit gets 304s. Fonts (`public/fonts`, Fredoka + Nunito under the SIL OFL) are served by the app, not Google, and cached for a year.
 - `lib/rules.js`: the prototype's `claim`/`commit`/`scan`/`related`/`withEndCheck`, ported as pure functions (`resolveClaim`, `commit`, `scan`, `related`, `endCheck`).
 - `public/app.js`: the UI, using vendored Preact + htm with no build step. `public/styles.css` keeps the prototype's look.
-- `test/`: run with `npm test`. The rules tests use the examples above. A server test plays a two-player game over HTTP, including two players claiming the same tiles at once.
+- `test/`: see Testing below.
 - Prototype pieces that changed:
   - Bots are a testing tool. The host adds or removes them in the lobby, and they count toward the two-player minimum. They run on the server's clock: they flip on their turn after 2.2 s and call everyday words or steals. Each bot has a strength (Easy/Normal/Hard, Normal to start), set with a toggle on its chip in the lobby. Strength is how often the bot calls a word (`BOT_RATE`). Vaibhav moved this out of the create-game settings.
   - Invites are real links (`/ABCD`).
@@ -119,6 +122,22 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
   - Node comes from nvm.
   - `gh` is at `~/.local/bin/gh`, because Homebrew can't build it here.
   - `railway` is installed through npm globally.
+
+## Testing (Vaibhav, 2026-11-30: run all of it for every addition)
+
+Every change gets tests for what it adds or fixes, and nothing ships unless `npm run check` passes.
+- `npm test` (about 40 s): `test/rules.test.js` (game rules, word list) and `test/server.test.js` (a real server over HTTP: joining, watching, restart, reject/accept, the end timer).
+- `npm run test:e2e` (about 1 to 2 min): `test/e2e/*.e2e.js` drive the real UI in headless Chrome, with several players in separate browser profiles. They cover:
+  - creating and joining, flipping with Enter and claiming by typing (`play`)
+  - pause keeping tiles still, then accept and undo (`pause`)
+  - watchers, mid-game joins, Play next game and restart (`watch`)
+  - a full 5-player game where every word must fit on screen at 5 window sizes, plus the phone layout not scrolling sideways (`layout`)
+  - the end-of-game countdown (`endtimer`)
+  Every browser test also fails on any page error.
+- `npm run check` runs both. GitHub runs it on every push (`.github/workflows/test.yml`).
+- `npm run deploy` (`scripts/deploy.sh`) is the way to ship. It refuses if anything is uncommitted, runs `npm run check`, then pushes, redeploys on Railway, waits for SUCCESS and checks `/healthz`.
+- Helpers: `test/helpers.js` (start a server, call the API, read a player's live state, flip everything) and `test/e2e/browser.js` (Chrome, players, `findMove` and `findNonWord` from the real word list, tile positions). puppeteer-core is the only dev dependency, and it uses the Chrome already installed (`CHROME_PATH` to override).
+- Tests that wait on the server's clock (the end timer, bots) take 10 s or more each; that's expected.
 
 ## Prototype-only pieces (replaced in the real app)
 

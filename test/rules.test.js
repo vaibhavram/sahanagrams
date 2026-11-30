@@ -154,6 +154,7 @@ test('word list: spelling variants, homographs and rare plurals parse correctly'
   for (const w of ['CHILDS', 'CHILDRENS', 'PAIRSPAIR', 'BEGOTBEGAT', 'AUTHORITYS']) assert.ok(!R.isWord(dict, full, w), w);
   // Roman numerals aren't words; real words made of the same letters still are
   for (const w of ['XXIII', 'XIV', 'VIII', 'LXIV', 'XXX', 'III', 'CLXVII']) assert.ok(!R.isWord(dict, full, w), w);
+  for (const w of ['NTH', 'PSST', 'PWN', 'PWNS']) assert.ok(!R.isWord(dict, full, w), w); // taken out by hand
   for (const w of ['MIX', 'MIXED', 'MMM', 'CIVIL', 'VIVID', 'MILD', 'MIMIC', 'DID']) assert.ok(R.isWord(dict, full, w), w);
   assert.ok(R.related(dict, full, 'DIE', 'DIED'));
   assert.ok(!R.related(dict, full, 'COME', 'INCOME'));

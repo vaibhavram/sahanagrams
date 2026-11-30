@@ -21,7 +21,7 @@ A Bananagrams variant invented by Vaibhav and friends, named after their friend 
 
 ## Host settings (more coming after playtesting)
 
-Words allowed (everyday or full list) · shortest word (3/4/5) · block plurals and tenses (on/off) · block related forms (on/off) · bag (full 144 or half 79) · auto-flip if the flipper stalls (off/10/20/30 s). Bot strength isn't a game setting: each bot has its own (below).
+Words allowed (everyday or full list) · shortest word (3/4/5) · block plurals and tenses (on/off) · block related forms (on/off) · bag (full 144 or half 79) · auto-flip if the flipper stalls (Never/10/30 s, a toggle like shortest word; 20 s was dropped 2026-11-29, old rooms keep it until the host changes it). Bot strength isn't a game setting: each bot has its own (below).
 
 Claim animation (`useClaimAnimation` in `public/app.js`): every player sees it for every claim.
 - Grab from the middle: the tiles fly from the pool into the new word.

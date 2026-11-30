@@ -194,7 +194,7 @@ function Settings({ s, set, label, onBack, onSave }) {
     <h2 id="create-h">Game settings</h2>
     <fieldset><legend>Words allowed</legend>
       ${o('words', 'wordList', 'everyday', 'Everyday words', 'Words most people know. Good for casual games.', true)}
-      ${o('words', 'wordList', 'full', 'Full word list', 'Includes obscure and Scrabble-style words like QI, ZA and AALII.', true)}
+      ${o('words', 'wordList', 'full', 'Full word list', 'Includes obscure and Scrabble-style words like QOPH, XYST and AALII.', true)}
     </fieldset>
     <fieldset><legend>Shortest word</legend>
       <div class="opts">${[3, 4, 5].map((n) => o('minlen', 'minLen', n, n + ' letters'))}</div>
@@ -211,12 +211,9 @@ function Settings({ s, set, label, onBack, onSave }) {
         ${o('bag', 'bag', 'half', 'Half bag · ' + bagSize('half') + ' tiles')}
       </div>
     </fieldset>
-    <div class="field">
-      <label for="autoflip" style="font-size:16px">If the flipper stalls, flip for them after</label>
-      <select id="autoflip" class="input" value=${String(s.autoFlip)} onChange=${(e) => up({ autoFlip: Number(e.target.value) })}>
-        <option value="0">Never</option><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option>
-      </select>
-    </div>
+    <fieldset><legend>If the flipper stalls, flip for them after</legend>
+      <div class="opts">${[[0, 'Never'], [10, '10 seconds'], [30, '30 seconds']].map(([n, l]) => o('autoflip', 'autoFlip', n, l))}</div>
+    </fieldset>
     <div class="actions">
       <button type="button" class="btn" onClick=${onBack}>Back</button>
       <button type="button" class="btn primary" onClick=${onSave}>${label}</button>

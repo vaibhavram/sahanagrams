@@ -692,6 +692,7 @@ function Game({ room, act, watching, isHost }) {
             <div class="player-head">
               <div>
                 <h3>${p.name}${p.id === room.me ? ' (you)' : ''}</h3>
+                ${p.bot && html`<span class="tag dim bot-level">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
                 ${flipping && html`<span class="turn-dot" role="img" aria-label="Flipping" title="Their turn to flip"></span>`}
                 ${p.left && html`<span class="badge dim">Left</span>`}
               </div>

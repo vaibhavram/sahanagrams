@@ -41,6 +41,8 @@ Sound: every flipped tile plays a short bell "ding" (`ding()` in `public/app.js`
 
 Game header (right side): sound toggle, pause/resume as pause and play icons (players only), a restart icon (host), then Back to lobby (host) or Leave. The game code isn't shown during the game (Vaibhav removed it); it's in the lobby.
 
+Bot level: each bot's card shows its level (Easy, Normal or Hard) as a small tag after its name (Vaibhav, 2026-11-30).
+
 Turn indicator: an orange dot next to the flipper's name in their card (Vaibhav's choice, replacing a "Flipping" badge).
 
 Highlights: the most recently flipped tile and the most recently made word (not undone) have yellow tiles.
@@ -145,6 +147,7 @@ Every change gets tests for what it adds or fixes, and nothing ships unless `npm
   - watchers, mid-game joins, Play next game and restart (`watch`)
   - a full 5-player game where every word must fit on screen at 5 window sizes, plus the phone layout not scrolling sideways (`layout`)
   - the end-of-game countdown (`endtimer`)
+  - each bot's level shown next to its name in the player cards (`bots`)
   - word history: a watcher during play, a player while paused and after the game (`history`)
   Every browser test also fails on any page error.
 - `npm run check` runs both. GitHub runs it on every push (`.github/workflows/test.yml`).

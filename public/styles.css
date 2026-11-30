@@ -282,3 +282,7 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .players.denser .word { padding: 1px 1px 4px; gap: 3px; border-radius: 9px; }
 .players.denser .word > span:first-child { gap: 1px; }
 .players.denser .word .l { width: 19px; height: 22px; font-size: 13px; border-radius: 4px; box-shadow: 0 2px 0 var(--tile-edge), 0 3px 4px rgba(42,32,16,.15); }
+/* words the word list turned down (players can accept them while paused) */
+.log li.rejected { background: transparent; border: 1.5px dashed var(--field); font-weight: 400; color: var(--muted); }
+.log li.rejected:first-child { background: transparent; }
+.log .undo.accept { background: var(--accent); }

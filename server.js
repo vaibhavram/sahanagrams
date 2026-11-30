@@ -110,7 +110,13 @@ function snapshot(room) {
       endNote: g.endNote,
       bigSwing: g.bigSwing || null,
       missed: g.over ? R.missedWord(g) : null, // only at the end, so it's no hint
-      log: g.log.map(({ took, prevFlipper, prevSwing, ...e }) => e),
+      // undo/accept: whether that move can be overturned now without touching any move since
+      log: g.log.map((x) => {
+        const { took, prevFlipper, prevSwing, rem, flips, ...e } = x;
+        if (!g.over && R.canUndo(g, room.players, x)) e.undo = true;
+        if (!g.over && R.canAccept(g, room.players, x)) e.accept = true;
+        return e;
+      }),
     },
   };
 }
@@ -343,7 +349,20 @@ const ACTIONS = {
     const selected = Array.isArray(b.selected) ? b.selected.filter((x) => typeof x === 'string').slice(0, 20) : [];
     let res;
     try { res = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected); }
-    catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
+    catch (e) {
+      if (!(e instanceof R.RuleError)) throw e;
+      // not in the word list, but otherwise a fine move: log it so the players can accept it
+      if (e.notWord) {
+        let ok = null;
+        try { ok = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected, { anyWord: true }); } catch {}
+        if (ok) {
+          R.noteRejected(room.game, me.id, me.name, ok);
+          changed(room);
+          fail(e.message + ' If everyone agrees it’s a word, pause and accept it.');
+        }
+      }
+      fail(e.message);
+    }
     const out = R.commit(room.game, room.players, me.id, res);
     R.endCheck(dict, room.settings, room.game, room.players);
     changed(room);
@@ -365,6 +384,15 @@ const ACTIONS = {
     const { room, me } = player(b);
     needGame(room);
     try { R.undoClaim(room.game, room.players, String(b.id || ''), me.name); }
+    catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
+    changed(room);
+  },
+
+  // while paused, count a word that was turned down for not being in the word list
+  accept(b) {
+    const { room, me } = player(b);
+    needGame(room);
+    try { R.acceptWord(room.game, room.players, String(b.id || ''), me.name); }
     catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
     changed(room);
   },

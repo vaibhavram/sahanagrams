@@ -29,11 +29,10 @@ Claim animation (`useClaimAnimation` in `public/app.js`): every player sees it f
 - Claim log entries carry `wid` (the new word's id) and `stolen[].wid` so browsers know which tiles moved.
 - Skipped when the browser asks for reduced motion.
 
-Undo (only while paused): only the latest claim, once, gets an Undo button in the play by play (Vaibhav: not past words), and only while its word is still on the table as it was made. Anyone can press it, after a confirm prompt.
-- The word leaves the claimer, stolen words go back to their owners (same ids), and the pool tiles return.
-- If it was the latest move, the flip turn goes back too.
-- The log line stays, crossed out with "undone by X".
-- Claim log entries store `took` (the pool tiles) and `prevFlipper` for this.
+Undo and accept (only while paused; Vaibhav, 2026-11-29). Any move that can be overturned in isolation, without changing a move made since, gets a button in the play by play. Anyone playing can press it, after a confirm prompt. The server decides which (`canUndo`/`canAccept` in `lib/rules.js`) and sends `undo`/`accept` flags on log entries.
+- Undo: any claim whose word is still on the table as it was made (nobody has stolen it since). The word leaves the claimer, stolen words go back to their owners (same ids), and the pool tiles return. The flip turn goes back too only if nothing was flipped or claimed since. The log line stays, crossed out with "undone by X". Claim entries store `took`, `prevFlipper` and `flips` (tiles flipped so far) for this. Before this change only the latest claim could be undone.
+- Rejected words: a claim turned down only because the word isn't in the word list (it was otherwise a fine move, checked with `resolveClaim(..., { anyWord: true })`) is logged as `t: 'rejected'` ("Sahana tried VGUN: not in the word list", dashed outline). Claims that fail for any other reason aren't logged. Saying the same word again moves its entry to the top instead of adding another.
+- Accept: a rejected word can be accepted while the letters it needs are still in the middle and any words it would steal are still on the table untouched. It becomes a normal claim for whoever said it, in the rejected line's place, marked "accepted by X", and can itself be undone. The word then counts as a word for the rest of that game (`game.allowed`; undoing it removes it again). The flip turn moves to the claimer only if nothing was flipped since.
 
 Sound: every flipped tile plays a short bell "ding" (`ding()` in `public/app.js`, made with Web Audio, no sound file). It only plays after the person has clicked or pressed a key on the page, because browsers require that. A speaker button in the game header turns sound off or on for that browser (`sg:sound` in localStorage).
 
@@ -50,8 +49,7 @@ End of game (Vaibhav's request): the left column swaps the tiles and word bar fo
 - Biggest missed word (right under the leaderboard): the longest everyday word that could have been made at some point but never was. After every flip the server scans for words makeable from the middle, or the middle plus one table word (`noteChances`, about 50 ms at worst), and keeps the 30 longest, with the middle letters each would use (shown as "R A I from the middle plus OAR"). `game.made` lists claimed words (undo takes a word back out). It's only sent once the game is over, so it can't be used as a hint.
 - Longest word on the final table, with whoever holds it. Every word tied for longest is shown.
 - Biggest swing: the steal that moved the scores most, counted as the claimer's gain plus what others lost. Stealing DID (+1) to make DIOXIDE (+5) is a 6-point swing; extending your own word counts only the gain. Grabs from the middle never count.
-  - `game.bigSwing` is kept up to date by `commit` (`swing()` in `lib/rules.js`), because the play by play only keeps 40 entries.
-  - Each claim log entry stores `prevSwing` so undo can put the previous swing back.
+  - `game.bigSwing` is worked out again after every claim, undo and accept (`bestSwing` in `lib/rules.js`) from the moves still standing in the play by play, plus `game.oldSwing`: the biggest swing among moves that dropped off the 40-entry play by play (those can't be undone any more).
 
 ## Screens and flow
 
@@ -101,7 +99,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
   - It uses `node:http`, Server-Sent Events at `/events?code&token`, and actions at `POST /api/<action>`.
   - It keeps one in-memory room per 4-letter code, saved to `STATE_DIR`/`RAILWAY_VOLUME_MOUNT_PATH` as `rooms.json`. Saves happen at most every 2 s, plus once on shutdown (SIGTERM), so a redeploy loses nothing. Someone connecting or dropping off isn't saved. Rooms untouched for 12 h are dropped unless someone in that room is still connected.
   - The bag is saved as a string of letters plus a seed. `bagLayout(seed, total)` recreates where the face-down tiles sit, so positions are never saved (a saved game is about 1 KB). `upgradeGame` converts older saves.
-  - Live updates: each change builds one snapshot per room and sends it to everyone (only `me` differs). The face-down layout is sent once per game as an SSE `layout` event. Undo-only fields (`took`, `prevFlipper`, `prevSwing`) stay on the server.
+  - Live updates: each change builds one snapshot per room and sends it to everyone (only `me` differs). The face-down layout is sent once per game as an SSE `layout` event. Undo/accept-only fields (`took`, `prevFlipper`, `rem`, `flips`) stay on the server.
   - Static files are kept in memory, gzipped, with ETags, so a repeat visit gets 304s. Fonts (`public/fonts`, Fredoka + Nunito under the SIL OFL) are served by the app, not Google, and cached for a year.
 - `lib/rules.js`: the prototype's `claim`/`commit`/`scan`/`related`/`withEndCheck`, ported as pure functions (`resolveClaim`, `commit`, `scan`, `related`, `endCheck`).
 - `public/app.js`: the UI, using vendored Preact + htm with no build step. `public/styles.css` keeps the prototype's look.

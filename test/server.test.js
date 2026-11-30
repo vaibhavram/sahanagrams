@@ -241,3 +241,38 @@ test('five seats; anyone past that watches', async () => {
   assert.equal(x.watching, true);
   assert.equal((await post('watch', { code: a.code, token: x.token, play: true })).status, 400);
 });
+
+test('a word the list turns down shows in the play by play, and can be accepted while paused', async () => {
+  const a = await post('create', { name: 'Host', settings: { bag: 'half', minLen: 3 } });
+  const b = await post('join', { name: 'Guest', code: a.code });
+  await post('start', { code: a.code, token: a.token });
+  for (let i = 0; i < 5; i++) await post('flip', { code: a.code, token: (await state(a.code, a.token)).game.flipper === (await state(a.code, a.token)).me ? a.token : b.token });
+  let s = await state(a.code, a.token);
+  const letters = s.game.pool.map((t) => t.ch).join('');
+  // made-up words from the middle's letters: one the list doesn't have gets logged
+  let made = null;
+  for (const w of [letters.slice(0, 4), letters.slice(1, 5), letters.slice(0, 3), [...letters].reverse().join('').slice(0, 4)]) {
+    const r = await post('claim', { code: a.code, token: b.token, word: w });
+    if (r.status === 400 && /accept it/.test(r.error)) { made = w; break; }
+  }
+  assert.ok(made, 'found a non-word in ' + letters);
+  s = await state(a.code, a.token);
+  const rej = s.game.log[0];
+  assert.equal(rej.t, 'rejected');
+  assert.equal(rej.word, made);
+  assert.equal(rej.name, 'Guest');
+  assert.ok(!('rem' in rej));
+  // letters that aren't there: not logged
+  await post('claim', { code: a.code, token: b.token, word: 'QQQQ' });
+  assert.equal((await state(a.code, a.token)).game.log.length, 1);
+  assert.equal((await post('accept', { code: a.code, token: a.token, id: rej.id })).status, 400); // not paused
+  await post('pause', { code: a.code, token: a.token });
+  s = await state(a.code, a.token);
+  assert.equal(s.game.log[0].accept, true);
+  assert.equal((await post('accept', { code: a.code, token: a.token, id: rej.id })).status, 200);
+  s = await state(a.code, a.token);
+  assert.deepEqual(s.players.find((p) => p.name === 'Guest').words.map((w) => w.text), [made]);
+  assert.equal(s.game.log[0].t, 'claim');
+  assert.equal(s.game.log[0].accepted.name, 'Host');
+  assert.equal(s.game.log[0].undo, true);                          // and it can be undone again
+});

@@ -16,7 +16,7 @@ function setup(pool, words = {}) {
   if (!players.length) players.push({ id: 'a', name: 'a', words: [] });
   return { g, players, wid: (text) => players.flatMap((p) => p.words).find((w) => w.text === text).id };
 }
-const claim = (s, { g, players }, word, sel = []) => R.resolveClaim(dict, s, g, players, word, sel);
+const claim = (s, { g, players }, word, sel = [], opts) => R.resolveClaim(dict, s, g, players, word, sel, opts);
 
 test('bag has the standard 144 tiles, half bag has 79', () => {
   assert.equal(R.bagSize('full'), 144);
@@ -108,7 +108,7 @@ test('steals don’t need the word tapped: the server finds it', () => {
   assert.throws(() => claim(S(), setup('CO', { a: ['DOG'] }), 'COVER'), /missing V, E, R/);
 });
 
-test('undo puts the latest claim back exactly, only while paused, and only the latest', () => {
+test('undo puts a claim back exactly, only while paused, and only while its word is untouched', () => {
   const st = setup('COVEXR', { a: [], b: [] });
   st.g.flipper = 'a';
   R.commit(st.g, st.players, 'a', claim(S(), st, 'COVE'));            // a grabs COVE
@@ -117,7 +117,7 @@ test('undo puts the latest claim back exactly, only while paused, and only the l
   const [steal, grab] = st.g.log;
   assert.throws(() => R.undoClaim(st.g, st.players, steal.id, 'a'), /Pause/);
   st.g.paused = { pid: 'a', name: 'a' };
-  assert.throws(() => R.undoClaim(st.g, st.players, grab.id, 'a'), /Only the latest/);
+  assert.throws(() => R.undoClaim(st.g, st.players, grab.id, 'a'), /stolen since/); // COVER was built on it
   const poolBeforeUndo = st.g.pool.length;
   R.undoClaim(st.g, st.players, steal.id, 'a');
   assert.deepEqual(st.players.map((p) => p.words.map((w) => w.text)), [['COVE'], []]);
@@ -125,7 +125,7 @@ test('undo puts the latest claim back exactly, only while paused, and only the l
   assert.equal(st.g.pool.length, poolBeforeUndo + 1);                 // the R goes back to the middle
   assert.equal(st.g.flipper, 'a');                                     // the turn goes back too
   assert.throws(() => R.undoClaim(st.g, st.players, steal.id, 'a'), /already undone/);
-  assert.throws(() => R.undoClaim(st.g, st.players, grab.id, 'a'), /Only the latest/); // no reaching back
+  assert.ok(R.canUndo(st.g, st.players, grab));                       // COVE is back as it was, so it can go too
   // a grab from the middle undoes cleanly too
   const st2 = setup('CAT', { a: [] });
   const pool2 = st2.g.pool.map((t) => t.id).sort();
@@ -190,7 +190,7 @@ test('the biggest swing counts what the stealer gains plus what the victim loses
   // grabs from the middle never count as a swing
   const st3 = setup('CAT', { a: [] });
   R.commit(st3.g, st3.players, 'a', claim(S(), st3, 'CAT'));
-  assert.equal(st3.g.bigSwing, undefined);
+  assert.equal(st3.g.bigSwing, null);
 });
 
 test('the biggest missed word is the longest word that could have been made but never was', () => {
@@ -208,4 +208,62 @@ test('the biggest missed word is the longest word that could have been made but 
   const st2 = setup('R', { a: ['COVE'] });
   R.noteChances(dict, S(), st2.g, st2.players);
   assert.deepEqual(R.missedWord(st2.g), { word: 'COVER', mid: 'R', from: ['COVE'] });
+});
+
+test('an older word can be undone if nothing since used it; the turn only moves back if nothing happened since', () => {
+  const st = setup('CATDOGX', { a: [], b: [] });
+  st.g.flipper = 'a';
+  R.commit(st.g, st.players, 'a', claim(S(), st, 'CAT'));
+  R.commit(st.g, st.players, 'b', claim(S(), st, 'DOG'));
+  st.g.paused = { pid: 'a', name: 'a' };
+  const cat = st.g.log[1];
+  assert.ok(R.canUndo(st.g, st.players, cat));
+  R.undoClaim(st.g, st.players, cat.id, 'b');
+  assert.deepEqual(st.players.map((p) => p.words.map((w) => w.text)), [[], ['DOG']]);
+  assert.equal(st.g.pool.map((t) => t.ch).sort().join(''), 'ACTX');
+  assert.equal(st.g.flipper, 'b');                                     // DOG came after, so b still flips
+});
+
+test('a word the list turned down can be accepted while its letters are still free', () => {
+  const st = setup('ZORPX', { a: [], b: [] });
+  st.g.flipper = 'b';
+  assert.throws(() => claim(S(), st, 'ZORP'), (e) => e.notWord);
+  R.noteRejected(st.g, 'a', 'a', claim(S(), st, 'ZORP', [], { anyWord: true }));
+  R.noteRejected(st.g, 'a', 'a', claim(S(), st, 'ZORP', [], { anyWord: true })); // said twice: one entry
+  assert.equal(st.g.log.length, 1);
+  const rej = st.g.log[0];
+  assert.equal(rej.t, 'rejected');
+  assert.throws(() => R.acceptWord(st.g, st.players, rej.id, 'b'), /Pause/);
+  st.g.paused = { pid: 'b', name: 'b' };
+  assert.ok(R.canAccept(st.g, st.players, rej));
+  R.acceptWord(st.g, st.players, rej.id, 'b');
+  assert.deepEqual(st.players[0].words.map((w) => w.text), ['ZORP']);
+  assert.equal(st.g.pool.map((t) => t.ch).join(''), 'X');
+  assert.equal(st.g.log.length, 1);
+  assert.equal(st.g.log[0].t, 'claim');
+  assert.deepEqual(st.g.log[0].accepted, { name: 'b' });
+  assert.equal(st.g.flipper, 'a');                                     // nothing flipped since: a flips next, as usual
+  // it counts as a word for the rest of the game: steal it into ZORPX? no such word, but ZORP itself is fine now
+  st.g.paused = null;
+  const st2 = { g: st.g, players: st.players };
+  st.g.pool.push({ id: 'q', ch: 'Z' }, { id: 'q2', ch: 'O' }, { id: 'q3', ch: 'R' }, { id: 'q4', ch: 'P' });
+  assert.equal(claim(S(), st2, 'ZORP').word, 'ZORP');
+  // undoing the accepted word takes it off the list again
+  st.g.paused = { pid: 'b', name: 'b' };
+  R.undoClaim(st.g, st.players, st.g.log[0].id, 'b');
+  st.g.paused = null;
+  assert.throws(() => claim(S(), st2, 'ZORP'), (e) => e.notWord);
+});
+
+test('a turned-down word can’t be accepted once its letters or its stolen word are used', () => {
+  const st = setup('ZORPCMA', { a: [], b: ['DOG'] });
+  R.noteRejected(st.g, 'a', 'a', claim(S(), st, 'ZORP', [], { anyWord: true }));
+  R.noteRejected(st.g, 'a', 'a', claim(S(), st, 'DOGZ', [st.wid('DOG')], { anyWord: true }));
+  const [dogz, zorp] = st.g.log;
+  R.commit(st.g, st.players, 'b', claim(S(), st, 'ROC'));            // takes ZORP's R and O
+  R.commit(st.g, st.players, 'b', claim(S(), st, 'DOGMA', [st.wid('DOG')])); // DOG is gone
+  st.g.paused = { pid: 'a', name: 'a' };
+  assert.ok(!R.canAccept(st.g, st.players, zorp));
+  assert.ok(!R.canAccept(st.g, st.players, dogz));
+  assert.throws(() => R.acceptWord(st.g, st.players, zorp.id, 'a'), /used since/);
 });

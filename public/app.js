@@ -320,12 +320,13 @@ function logText(e, me) {
   if (e.t === 'end') return (e.pid === me ? 'You' : e.name) + ' ended the game';
   const mine = e.pid === me;
   const who = mine ? 'You' : e.name;
-  if (!e.stolen.length) return `${who} grabbed ${e.word} from the middle (+${e.pts})`;
   const parts = e.stolen.map((s) => {
     if (s.pid === e.pid) return (mine ? 'your own ' : 'their own ') + s.text;
     if (s.pid === me) return 'your ' + s.text;
     return s.name + '’s ' + s.text;
   });
+  if (e.t === 'rejected') return who + ' tried ' + (parts.length ? parts.join(' + ') + ' → ' : '') + e.word + ': not in the word list';
+  if (!e.stolen.length) return `${who} grabbed ${e.word} from the middle (+${e.pts})`;
   return who + (mine ? ' turned ' : ' stole ') + parts.join(' + ') + (mine ? ' into ' : ' to make ') + e.word + ` (+${e.pts})`;
 }
 
@@ -554,14 +555,19 @@ function Game({ room, act, watching, isHost }) {
     }
   };
 
-  // undo (while paused): only the latest claim, once, while its word is still on the table
+  // while paused: undo a word, or accept one the word list turned down. The server marks which
+  // moves can be overturned without touching anything since (e.undo, e.accept).
   const latestClaim = g.log.find((e) => e.t === 'claim');
-  const canUndo = (e) => e === latestClaim && !e.undone && allIds.has(e.wid);
   const latestWid = latestClaim && !latestClaim.undone ? latestClaim.wid : null; // highlighted in yellow
   const undo = (e) => {
     const who = e.pid === room.me ? 'your' : e.name + '’s';
     if (!confirm(`Undo ${who} ${e.word}? Its tiles go back where they came from.`)) return;
     act('undo', { id: e.id }).then(() => setMsg(null), (err) => setMsg({ ok: false, text: err.message }));
+  };
+  const accept = (e) => {
+    const who = e.pid === room.me ? 'you' : e.name;
+    if (!confirm(`Count ${e.word} as a word? It goes to ${who}, and counts as a word for the rest of this game.`)) return;
+    act('accept', { id: e.id }).then(() => setMsg(null), (err) => setMsg({ ok: false, text: err.message }));
   };
 
   const toggle = (id) => { setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]); setMsg(null); };
@@ -615,7 +621,7 @@ function Game({ room, act, watching, isHost }) {
     <main class=${'left' + (g.over ? ' done' : '')}>
       ${g.over && html`<${Results} room=${room} onAgain=${isHost ? () => act('restart').catch(() => {}) : null} />`}
       ${paused && html`<div class="over" role="status"><b>Paused</b>
-        <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some(canUndo) ? ' A word shouldn’t count? Undo it in the play by play.' : ''}</span>
+        <span>${g.paused.pid === room.me ? 'You paused the game.' : g.paused.name + ' paused the game.'}${g.log.some((e) => e.undo || e.accept) ? ' Fix a word in the play by play: undo one that shouldn’t count, or accept one the word list missed.' : ''}</span>
         ${!watching && html`<button type="button" class="btn primary sm resume" onClick=${() => act('resume').catch((e) => setMsg({ ok: false, text: e.message }))}>Resume</button>`}
       </div>`}
       ${!g.over && html`<section class="tiles" aria-label="Tiles">
@@ -654,10 +660,12 @@ function Game({ room, act, watching, isHost }) {
 
       <section class="log" aria-labelledby="log-h">
         <h2 id="log-h">Play by play</h2>
-        <ol>${g.log.map((e) => html`<li key=${e.id} class=${e.undone ? 'undone' : ''}>
+        <ol>${g.log.map((e) => html`<li key=${e.id} class=${e.undone ? 'undone' : e.t === 'rejected' ? 'rejected' : ''}>
           <span class="txt">${logText(e, room.me)}</span>
           ${e.undone && html`<span class="note">undone${e.undone.name ? ' by ' + e.undone.name : ''}</span>`}
-          ${paused && !watching && canUndo(e) && html`<button type="button" class="undo" onClick=${() => undo(e)}>Undo</button>`}
+          ${e.accepted && !e.undone && html`<span class="note">accepted${e.accepted.name ? ' by ' + e.accepted.name : ''}</span>`}
+          ${paused && !watching && e.undo && html`<button type="button" class="undo" onClick=${() => undo(e)}>Undo</button>`}
+          ${paused && !watching && e.accept && html`<button type="button" class="undo accept" onClick=${() => accept(e)}>Accept</button>`}
         </li>`)}</ol>
       </section>
     </main>

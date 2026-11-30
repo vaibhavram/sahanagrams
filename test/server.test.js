@@ -123,7 +123,8 @@ test('the host can add bots, which flip and call words by themselves', async () 
   let myFlips = 0, botFlipped = false, botClaimed = false;
   while (Date.now() - t0 < 40000 && !(botFlipped && botClaimed)) {
     s = await state(a.code, a.token);
-    if (s.game.flipper === s.me && (await post('flip', { code: a.code, token: a.token })).status === 200) myFlips++;
+    // stop flipping once there's plenty in the middle: bots only call words after 1.2 s of quiet
+    if (s.game.flipper === s.me && s.game.pool.length < 12 && (await post('flip', { code: a.code, token: a.token })).status === 200) myFlips++;
     s = await state(a.code, a.token);
     if (144 - s.game.bagLeft > myFlips) botFlipped = true;
     if (s.game.log.some((e) => e.pid === bots[0].id)) botClaimed = true;

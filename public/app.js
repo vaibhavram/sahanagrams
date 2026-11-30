@@ -778,8 +778,7 @@ function WordHistory({ origins, wid, me, onClose }) {
       ${steps.length ? html`<ol class="hist">${steps.map((o, i) => html`<li key=${o.id}>
         <span class="n">${i + 1}</span>
         <div><p>${line(o)}</p>${stepTiles(o)}</div>
-      </li>`)}</ol>
-      <p class="hist-key"><span class="mini"><span class="l mid">A</span></span> from the middle</p>`
+      </li>`)}</ol>`
       : html`<p>This word was made before word histories were kept.</p>`}
     </section>
   </div>`;

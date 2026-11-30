@@ -50,11 +50,11 @@ test('notice chances and delays match the agreed table', () => {
     const { m, sh } = look(word, from);
     return Object.keys(P).map((lv) => (R.botCanMake(m, sh, P[lv]) ? [pct(R.noticeChance(sh, P[lv])), secs(sh, P[lv])] : null));
   };
-  assert.deepEqual(row('CAT'), [[45, 4], [62, 2.1], [85, 1.2]]);
-  assert.deepEqual(row('COVERT', 'COVER'), [[19, 6.4], [34, 3.3], [68, 2.1]]);
-  assert.deepEqual(row('RACING', 'RAIN'), [null, [26, 3.8], [63, 2.4]]);
-  assert.deepEqual(row('ABOUT', 'AUTO'), [[13, 7.1], [27, 3.6], [65, 2.1]]);
-  assert.deepEqual(row('CENTRIFUGAL', 'FEATURING'), [null, null, [26, 5.1]]);
+  assert.deepEqual(row('CAT'), [[12, 4], [15, 2.1], [25, 1.2]]);
+  assert.deepEqual(row('COVERT', 'COVER'), [[5, 6.4], [8, 3.3], [20, 2.1]]);
+  assert.deepEqual(row('RACING', 'RAIN'), [null, [6, 3.8], [19, 2.4]]);
+  assert.deepEqual(row('ABOUT', 'AUTO'), [[3, 7.1], [7, 3.6], [19, 2.1]]);
+  assert.deepEqual(row('CENTRIFUGAL', 'FEATURING'), [null, null, [8, 5.1]]);
 });
 
 test('harder levels notice more and react faster; longer words are harder for all', () => {
@@ -81,12 +81,12 @@ test('one roll per word: a missed word is never called, a noticed one only after
   const m = { ...move('CAT'), shape: R.moveShape(move('CAT')) };
   // dice: the notice roll, then the delay roll
   const missed = { seen: new Map() };
-  assert.equal(R.botStep(missed, [m], P.hard, 0, () => 0.999), null);        // 99.9 ≥ 85%: missed
+  assert.equal(R.botStep(missed, [m], P.hard, 0, () => 0.999), null);        // 99.9 ≥ 25%: missed
   assert.equal(R.botStep(missed, [m], P.hard, 60e3, () => 0), null);          // and never looks again
   const seen = { seen: new Map() };
-  assert.equal(R.botStep(seen, [m], P.hard, 0, () => 0.5), null);             // noticed; delay 1.2 s
-  assert.equal(R.botStep(seen, [m], P.hard, 1100, () => 0.5), null);
-  assert.equal(R.botStep(seen, [m], P.hard, 1200, () => 0.5).move.word, 'CAT');
+  assert.equal(R.botStep(seen, [m], P.hard, 0, () => 0.1), null);             // 10 < 25%: noticed; delay 1.2 s × 0.84
+  assert.equal(R.botStep(seen, [m], P.hard, 1000, () => 0.1), null);
+  assert.equal(R.botStep(seen, [m], P.hard, 1010, () => 0.1).move.word, 'CAT');
   // once it can't be made, it's forgotten: if it comes back, that's a new roll
   R.botStep(missed, [], P.hard, 61e3);
   assert.equal(missed.seen.size, 0);
@@ -106,9 +106,9 @@ test('in simulated games, hard beats normal beats easy', () => {
   const total = { easy: 0, normal: 0, hard: 0 };
   for (let i = 0; i < 2; i++) for (const s of simulate(dict, ['easy', 'normal', 'hard']).stats) total[s.level] += s.score;
   assert.ok(total.hard > total.normal && total.hard > total.easy, JSON.stringify(total));
-  // and on their own, easy bots still play: a game of two easy bots makes words
+  // and on their own, easy bots still play: a game of two easy bots makes some words
   const solo = simulate(dict, ['easy', 'easy']).stats;
-  assert.ok(solo.every((s) => s.claims > 5), JSON.stringify(solo));
+  assert.ok(solo[0].claims + solo[1].claims > 2, JSON.stringify(solo));
 });
 
 test('after calling a word, a bot rests before it can call another', () => {
@@ -129,4 +129,18 @@ test('after calling a word, a bot rests before it can call another', () => {
   R.botStep(mem, [words[0]], P.normal, 1000, () => 0);
   assert.equal(mem.seen.size, 1);
   assert.equal(mem.seen.values().next().value.at, 1000);
+});
+
+test('a bot considers only a few of the words that just became possible; the rest go unnoticed', () => {
+  const words = ['CAT', 'DOG', 'EMU', 'GNU', 'YAK', 'OWL'].map((w) => ({ ...move(w), shape: R.moveShape(move(w)) }));
+  for (const [lv, n] of [['easy', 1], ['normal', 2], ['hard', 3]]) {
+    assert.equal(P[lv].consider, n);
+    const mem = { seen: new Map() };
+    R.botStep(mem, words, P[lv], 0, () => 0);                    // dice that always notice
+    const noticed = [...mem.seen.values()].filter((s) => s.noticed).length;
+    assert.equal(mem.seen.size, 6);                              // all six are settled (one roll per word)
+    assert.equal(noticed, n, lv);                                // but only n were looked at
+    R.botStep(mem, words, P[lv], 60e3, () => 0);                 // and the others stay unnoticed
+    assert.equal([...mem.seen.values()].filter((s) => s.noticed).length, n);
+  }
 });

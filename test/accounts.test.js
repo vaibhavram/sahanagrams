@@ -191,3 +191,7 @@ test('the privacy and terms pages are served, and linked from the home screen', 
   const app = await (await fetch(server.base + '/app.js')).text();
   assert.ok(app.includes('href="/privacy"') && app.includes('href="/terms"'));
 });
+
+test('the privacy and terms pages don’t name the person running the site', async () => {
+  for (const path of ['/privacy', '/terms']) assert.ok(!/Vaibhav|Ramamoorthy/.test(await (await fetch(server.base + path)).text()), path);
+});

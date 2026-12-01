@@ -878,6 +878,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/healthz') return send(res, 200, 'ok');
     // the page itself, at / and at /ABCD invite links
     if (p === '/') return serveFile(req, res, path.join(PUBLIC_DIR, 'index.html'));
+    if (p === '/privacy' || p === '/terms') return serveFile(req, res, path.join(PUBLIC_DIR, p.slice(1) + '.html'));
     const inv = p.match(/^\/([A-Za-z]{4})\/?$/);
     if (inv) return serveInvite(req, res, inv[1].toUpperCase());
     const file = path.join(PUBLIC_DIR, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));

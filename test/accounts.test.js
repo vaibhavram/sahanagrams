@@ -181,3 +181,13 @@ test('starting rooms is limited per person (IP)', async () => {
     assert.match(r.error, /a lot of games/);
   } finally { s2.stop(); }
 });
+
+test('the privacy and terms pages are served, and linked from the home screen', async () => {
+  for (const [path, heading] of [['/privacy', '<h1>Privacy</h1>'], ['/terms', '<h1>Terms</h1>']]) {
+    const r = await fetch(server.base + path);
+    assert.equal(r.status, 200, path);
+    assert.ok((await r.text()).includes(heading), path);
+  }
+  const app = await (await fetch(server.base + '/app.js')).text();
+  assert.ok(app.includes('href="/privacy"') && app.includes('href="/terms"'));
+});

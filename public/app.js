@@ -213,6 +213,7 @@ function JoinForm({ joinCode, setJoinCode, onJoin, onWatch }) {
     </div>
   </form>`;
 }
+const LEGAL = html`<p class="legal"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>`;
 const NameField = ({ name, setName, autofocus }) => html`<div class="field">
   <label for="name-input">Your name</label>
   <input id="name-input" class="input" value=${name} onInput=${(e) => setName(e.target.value)} maxlength="16" autocomplete="nickname" autofocus=${autofocus} />
@@ -232,6 +233,7 @@ function SignInScreen({ name, setName, joinCode, setJoinCode, err, onJoin, onWat
       <span aria-hidden="true">·</span>
       <button type="button" class="linkish" onClick=${onHowTo}>How to play</button>
     </p>
+    ${LEGAL}
   </section>`;
 }
 
@@ -255,6 +257,7 @@ function HomeScreen({ name, setName, joinCode, setJoinCode, err, onCreate, onJoi
     ${fromLink && html`<button type="button" class="btn ghost" style="align-self:center" onClick=${() => { setJoinCode(''); history.replaceState(null, '', '/'); }}>Start my own game instead</button>`}
     ${err && html`<p class="err" role="status">${err}</p>`}
     <button type="button" class="linkish howto-link" onClick=${onHowTo}>How to play</button>
+    ${LEGAL}
   </section>`;
   if (fromLink) return main; // an invite link: just that game
   return html`<div class="home">${main}<${OpenGames} signedIn=${!!user} canSignIn=${account.google} onSignIn=${onSignIn} onPick=${onPick} /></div>`;

@@ -25,9 +25,9 @@ export function findChrome() {
 let dictCache = null;
 export const dict = () => dictCache || (dictCache = R.loadDict(path.join(ROOT, 'data', 'words.json')));
 
-// Starts a server and a browser. Call stop() when done.
-export async function setup() {
-  const server = await startServer();
+// Starts a server and a browser. Call stop() when done. env: extra server environment.
+export async function setup(serverEnv = {}) {
+  const server = await startServer(serverEnv);
   const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--no-sandbox'] });
   const pages = [];
   const env = {

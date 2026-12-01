@@ -21,6 +21,13 @@ async function api(action, body) {
   return d;
 }
 
+// Errors in the page go to the server's telemetry (a few per page load at most). Turned-down
+// moves ("Not your turn") aren't errors.
+let errorsSent = 0;
+function reportError(msg, src, line) { if (errorsSent++ < 5) api('clientError', { msg: String(msg || ''), src, line }).catch(() => {}); }
+addEventListener('error', (e) => reportError(e.message, e.filename, e.lineno));
+addEventListener('unhandledrejection', (e) => { if (!(e.reason && e.reason.status)) reportError(e.reason && e.reason.message || e.reason); });
+
 // Live room state over Server-Sent Events. onGone fires if the server no longer knows this seat.
 function useRoom(code, token, onGone) {
   const [room, setRoom] = useState(null);
@@ -67,6 +74,11 @@ function App() {
   const [editing, setEditing] = useState(false);   // settings screen from the lobby
   const [draft, setDraft] = useState(DEFAULTS);
   const [howTo, setHowTo] = useState(false);
+  // who's signed in: { google (sign in is set up), user: { username, stats } | null, pending (needs a username) }
+  const [account, setAccount] = useState(null);
+  const [guest, setGuestState] = useState(ls.get('sg:guest') === '1'); // chose "Continue as guest"
+  const setGuest = (on) => { setGuestState(on); ls.set('sg:guest', on ? '1' : null); };
+  const loadAccount = () => { api('me', {}).then(setAccount, () => setAccount({ google: false, user: null, pending: false })); };
 
   const goHome = (err = '') => {
     if (code) ls.set(tokKey(code), null);
@@ -86,23 +98,34 @@ function App() {
     history.pushState(null, '', '/' + c);
     setCode(c); setCreating(false); setEditing(false); setHomeErr('');
   };
-  const myName = name.trim();
+  useEffect(() => { if (!code) loadAccount(); }, [code]); // and again back home, for fresh stats
+  useEffect(() => {
+    if (!/[?&]signin=failed/.test(location.search)) return;
+    setHomeErr('Signing in didn’t work. Try again.');
+    history.replaceState(null, '', location.pathname);
+  }, []);
+  const user = account && account.user;
+  const signIn = () => { location.href = '/auth/google?next=' + encodeURIComponent(location.pathname); };
+  const signOut = async () => { try { await fetch('/api/logout', { method: 'POST' }); } catch {} setGuest(false); loadAccount(); };
+  const myName = user ? user.username : name.trim();
   const saveName = (v) => { setName(v); ls.set('sg:name', v.trim()); setHomeErr(''); };
 
   const startCreate = () => {
     if (!myName) return setHomeErr('Pop your name in first.');
-    setDraft(DEFAULTS); setCreating(true); setHomeErr('');
+    setDraft({ ...DEFAULTS, public: false }); setCreating(true); setHomeErr('');
   };
   const confirmCreate = async () => {
     try { const d = await api('create', { name: myName, settings: draft }); enter(d.code, d.token); }
     catch (e) { setCreating(false); setHomeErr(e.message); }
   };
-  const join = async (e, watch = false) => {
+  // fromList: a code picked from the open games list
+  const join = async (e, watch = false, fromList = '') => {
     if (e) e.preventDefault();
-    const c = joinCode.toUpperCase().replace(/[^A-Z]/g, '');
+    const c = (fromList || joinCode).toUpperCase().replace(/[^A-Z]/g, '');
     if (!myName) return setHomeErr('Pop your name in first.');
     if (c.length !== 4) return setHomeErr('Game codes are 4 letters.');
-    try { const d = await api('join', { name: myName, code: c, watch }); enter(d.code, d.token); }
+    const via = fromList ? 'public' : codeFromPath() === c ? 'link' : 'code';
+    try { const d = await api('join', { name: myName, code: c, watch, via }); enter(d.code, d.token); }
     catch (err) { setHomeErr(err.message); }
   };
 
@@ -112,17 +135,18 @@ function App() {
   let body;
   const inRoom = code && room && room.code === code;
   if (creating) {
-    body = html`<${Settings} s=${draft} set=${setDraft} label="Create game" onBack=${() => setCreating(false)} onSave=${confirmCreate} />`;
+    body = html`<${Settings} s=${draft} set=${setDraft} label="Create game" signedIn=${!!user} onBack=${() => setCreating(false)} onSave=${confirmCreate} />`;
   } else if (!code) {
     body = html`<${Home} name=${name} setName=${saveName} joinCode=${joinCode} setJoinCode=${(v) => { setJoinCode(v.toUpperCase()); setHomeErr(''); }}
-      err=${homeErr} onCreate=${startCreate} onJoin=${join} onWatch=${() => join(null, true)} onHowTo=${() => setHowTo(true)} />`;
+      err=${homeErr} onCreate=${startCreate} onJoin=${join} onWatch=${() => join(null, true)} onHowTo=${() => setHowTo(true)}
+      account=${account} guest=${guest} onGuest=${() => { setGuest(true); setHomeErr(''); }} onSignIn=${signIn} onSignOut=${signOut} onAccount=${loadAccount} onPick=${(c, watch) => join(null, watch, c)} />`;
   } else if (!inRoom) {
     body = html`<p class="waiting" style="text-align:center">Loading…</p>`;
   } else if (editing && room.phase === 'lobby') {
-    body = html`<${Settings} s=${draft} set=${setDraft} label="Save settings" onBack=${() => setEditing(false)}
+    body = html`<${Settings} s=${draft} set=${setDraft} label="Save settings" signedIn=${!!user} onBack=${() => setEditing(false)}
       onSave=${async () => { try { await act('settings', { settings: draft }); } catch {} setEditing(false); }} />`;
   } else if (room.phase === 'lobby') {
-    body = html`<${Lobby} room=${room} onLeave=${leave} onEdit=${() => { setDraft(room.settings); setEditing(true); }} act=${act} />`;
+    body = html`<${Lobby} room=${room} onLeave=${leave} onEdit=${() => { setDraft({ ...room.settings, public: room.public }); setEditing(true); }} act=${act} />`;
   } else {
     body = html`<${Game} room=${room} act=${act} watching=${room.watchers.some((w) => w.id === room.me)} isHost=${room.hostId === room.me} />`;
   }
@@ -136,14 +160,14 @@ function App() {
   const backToLobby = () => { if (room.game.over || confirm('End this game for everyone and go back to the lobby?')) act('lobby').catch(() => {}); };
   const leaveGame = () => { if (watching || room.game.over || confirm('Leave this game? Your words stay on the table.')) leave(); };
 
-  return html`<div class=${"page" + (inGame ? " in-game" : "")}><div class="wrap">
+  return html`<div class=${"page" + (inGame ? " in-game" : "") + (!code && !creating ? " at-home" : "")}><div class="wrap">
     <header>
       <h1 class="logo" aria-label="Sahanagrams" onClick=${() => { if (!code) { setCreating(false); } }}>
         ${'SAHANAGRAMS'.split('').map((c, i) => html`<span aria-hidden="true" style=${`transform:rotate(${ROT[i]}deg)`}>${c}</span>`)}
       </h1>
       ${inGame && html`<div class="head-right">
         <button type="button" class="btn sm icon help" aria-label="How to play" title="How to play" onClick=${() => setHowTo(true)}>?</button>
-        ${room.watchers.length > 0 && html`<${WatchCount} room=${room} />`}
+        ${room.watchers.length > 0 && html`<${WatchCount} room=${room} act=${act} isHost=${isHost} />`}
         <button type="button" class=${'btn sm icon' + (sound ? '' : ' muted')} aria-pressed=${sound ? 'true' : 'false'}
           aria-label=${sound ? 'Sound on (turn off)' : 'Sound off (turn on)'} title=${sound ? 'Sound on' : 'Sound off'} onClick=${toggleSound}>${sound ? ICON.soundOn : ICON.soundOff}</button>
         ${!room.game.over && !watching && html`<button type="button" class="btn sm icon" aria-label=${room.game.paused ? 'Resume' : 'Pause'} title=${room.game.paused ? 'Resume (Space)' : 'Pause (Space)'}
@@ -158,46 +182,160 @@ function App() {
 }
 
 // ───────────────────────── home
-function Home({ name, setName, joinCode, setJoinCode, err, onCreate, onJoin, onWatch, onHowTo }) {
-  const fromLink = joinCode.length === 4;
-  return html`<section class="card narrow" aria-labelledby="home-h">
-    <h2 id="home-h">Let’s play</h2>
-    <div class="field">
-      <label for="name-input">Your name</label>
-      <input id="name-input" class="input" value=${name} onInput=${(e) => setName(e.target.value)} maxlength="16" autocomplete="nickname" autofocus />
+// Signed out: the sign-in screen (Google up front, or join a friend's game as a guest), unless they chose
+// "Continue as guest" or sign in isn't set up. Signed in, or as a guest: the home screen (start a game,
+// join one, and open public games on the right). An invite link (/ABCD) just offers that game.
+function Home(props) {
+  const { account, guest, joinCode } = props;
+  if (!account) return null; // a moment, while we find out who's here
+  if (account.pending) return html`<${PickUsername} suggest=${props.name} onDone=${props.onAccount} onSignOut=${props.onSignOut} />`;
+  if (!account.user && account.google && !guest) return html`<${SignInScreen} ...${props} />`;
+  return html`<${HomeScreen} ...${props} fromLink=${joinCode.length === 4} />`;
+}
+
+const GOOGLE_G = html`<svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true">
+  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+</svg>`;
+
+// the game code box with Join (the main action, and what Enter does) and a smaller Spectate
+function JoinForm({ joinCode, setJoinCode, onJoin, onWatch }) {
+  return html`<form onSubmit=${onJoin} class="field">
+    <label for="code-input">Game code</label>
+    <div class="row join-row">
+      <input id="code-input" class="input code" value=${joinCode} onInput=${(e) => setJoinCode(e.target.value)} maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
+      <div class="join-actions">
+        <button type="submit" class="btn primary">Join</button>
+        <button type="button" class="spectate" onClick=${onWatch}>Spectate</button>
+      </div>
     </div>
+  </form>`;
+}
+const NameField = ({ name, setName, autofocus }) => html`<div class="field">
+  <label for="name-input">Your name</label>
+  <input id="name-input" class="input" value=${name} onInput=${(e) => setName(e.target.value)} maxlength="16" autocomplete="nickname" autofocus=${autofocus} />
+</div>`;
+
+function SignInScreen({ name, setName, joinCode, setJoinCode, err, onJoin, onWatch, onHowTo, onSignIn, onGuest }) {
+  return html`<section class="card narrow signin" aria-labelledby="signin-h">
+    <h2 id="signin-h">Let’s play</h2>
+    <button type="button" class="btn google" onClick=${onSignIn}>${GOOGLE_G}<span>Sign in with Google</span></button>
+    <p class="note center">Keep your stats and start public games.</p>
+    <div class="or" aria-hidden="true">or join a friend’s game as a guest</div>
+    <${NameField} name=${name} setName=${setName} />
+    <${JoinForm} joinCode=${joinCode} setJoinCode=${setJoinCode} onJoin=${onJoin} onWatch=${onWatch} />
+    ${err && html`<p class="err" role="status">${err}</p>`}
+    <p class="foot-links">
+      <button type="button" class="linkish" onClick=${onGuest}>Continue as guest</button>
+      <span aria-hidden="true">·</span>
+      <button type="button" class="linkish" onClick=${onHowTo}>How to play</button>
+    </p>
+  </section>`;
+}
+
+function HomeScreen({ name, setName, joinCode, setJoinCode, err, onCreate, onJoin, onWatch, onHowTo, account, onSignIn, onSignOut, onPick, fromLink }) {
+  const user = account.user;
+  const main = html`<section class="card narrow" aria-labelledby="home-h">
+    <h2 id="home-h">${user ? 'Hi, ' + user.username : 'Let’s play'}</h2>
+    ${user ? html`<div class="account">
+        <p class="stats">${user.stats.games
+          ? [plural(user.stats.games, 'game'), plural(user.stats.wins, 'win'), plural(user.stats.points, 'point'), user.stats.longest && 'longest word ' + user.stats.longest].filter(Boolean).join(' · ')
+          : 'Your stats start with your first game.'}</p>
+        <p class="who">Signed in with Google · <button type="button" class="linkish" onClick=${onSignOut}>Sign out</button></p>
+      </div>`
+    : html`<div class="field">
+        <${NameField} name=${name} setName=${setName} autofocus />
+        ${account.google && html`<p class="signin-hint">Playing as a guest. <button type="button" class="linkish" onClick=${onSignIn}>Sign in with Google</button> to keep your stats and start public games.</p>`}
+      </div>`}
     ${!fromLink && html`<button type="button" class="btn primary" onClick=${onCreate}>Start a new game</button>
     <div class="or" aria-hidden="true">or join a friend’s</div>`}
-    <form onSubmit=${onJoin} class="field">
-      <label for="code-input">Game code</label>
-      <div class="row join-row">
-        <input id="code-input" class="input code" value=${joinCode} onInput=${(e) => setJoinCode(e.target.value)} maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
-        <div class="join-actions">
-          <button type="submit" class="btn primary">Join</button>
-          <button type="button" class="spectate" onClick=${onWatch}>Spectate</button>
-        </div>
-      </div>
-    </form>
+    <${JoinForm} joinCode=${joinCode} setJoinCode=${setJoinCode} onJoin=${onJoin} onWatch=${onWatch} />
     ${fromLink && html`<button type="button" class="btn ghost" style="align-self:center" onClick=${() => { setJoinCode(''); history.replaceState(null, '', '/'); }}>Start my own game instead</button>`}
     ${err && html`<p class="err" role="status">${err}</p>`}
     <button type="button" class="linkish howto-link" onClick=${onHowTo}>How to play</button>
   </section>`;
+  if (fromLink) return main; // an invite link: just that game
+  return html`<div class="home">${main}<${OpenGames} signedIn=${!!user} canSignIn=${account.google} onSignIn=${onSignIn} onPick=${onPick} /></div>`;
+}
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
+// first sign in: the username is the only name other players ever see
+function PickUsername({ suggest, onDone, onSignOut }) {
+  const [u, setU] = useState(String(suggest || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16));
+  const [err, setErr] = useState('');
+  const save = async (e) => {
+    e.preventDefault();
+    try { await api('username', { username: u.trim() }); onDone(); } catch (x) { setErr(x.message); }
+  };
+  return html`<form class="card narrow" aria-labelledby="user-h" onSubmit=${save}>
+    <h2 id="user-h">Pick a username</h2>
+    <p class="note">It’s the only name other players will see. Letters, numbers and underscores.</p>
+    <div class="field">
+      <label for="username-input">Username</label>
+      <input id="username-input" class="input" value=${u} onInput=${(e) => { setU(e.target.value); setErr(''); }} maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" autofocus />
+    </div>
+    ${err && html`<p class="err" role="status">${err}</p>`}
+    <button type="submit" class="btn primary">Save username</button>
+    <button type="button" class="linkish howto-link" onClick=${onSignOut}>Cancel and sign out</button>
+  </form>`;
+}
+
+// Public games anyone can join, on the right of the home screen. Checks every few seconds while the tab is open.
+function OpenGames({ signedIn, canSignIn, onSignIn, onPick }) {
+  const [list, setList] = useState(null);
+  useEffect(() => {
+    let t, dead = false;
+    const load = () => {
+      if (document.hidden) { t = setTimeout(load, 4000); return; }
+      api('publicRooms', {}).then((d) => { if (!dead) setList(d.rooms); }, () => {}).finally(() => { if (!dead) t = setTimeout(load, 4000); });
+    };
+    load();
+    return () => { dead = true; clearTimeout(t); };
+  }, []);
+  const brief = (r) => [r.settings.wordList === 'full' ? 'Full word list' : 'Everyday words', r.settings.minLen + '+ letters', r.settings.bag === 'half' ? 'Half bag' : 'Full bag'].join(' · ');
+  return html`<section class="card open-games" aria-labelledby="open-h">
+    <h2 id="open-h">Open games</h2>
+    ${list === null ? html`<p class="note">Looking for games…</p>`
+    : list.length ? html`<ul class="og-list">${list.map((r) => html`<li key=${r.code} class="og">
+        <div class="og-main">
+          <p class="og-title"><b>${r.host}’s game</b><span class=${'tag' + (r.open ? '' : ' dim')}>${r.phase === 'lobby' ? (r.open ? 'Waiting' : 'Full') : 'Playing'}</span></p>
+          <p class="og-sub">${r.players.length}/${r.seats} players${r.watchers ? ' · ' + r.watchers + ' watching' : ''} · ${brief(r)}</p>
+          <p class="og-names">${r.players.join(', ')}</p>
+        </div>
+        ${r.open ? html`<button type="button" class="btn sm primary" onClick=${() => onPick(r.code, false)}>Join</button>`
+                 : html`<button type="button" class="btn sm" onClick=${() => onPick(r.code, true)}>Watch</button>`}
+      </li>`)}</ul>`
+    : html`<div class="og-empty">
+        <p>No open games right now.</p>
+        <p class="note">${signedIn ? 'Start a game and set it to Public, and it shows up here for anyone to join.'
+          : canSignIn ? html`<button type="button" class="linkish" onClick=${onSignIn}>Sign in</button> to start a public game.` : ''}</p>
+      </div>`}
+  </section>`;
 }
 
 // ───────────────────────── settings (host)
-function Opt({ group, value, current, label, desc, onPick, big }) {
+function Opt({ group, value, current, label, desc, onPick, big, disabled }) {
   const on = value === current;
-  return html`<label class=${'opt' + (big ? ' big' : '') + (on ? ' on' : '')}>
-    <input type="radio" name=${group} checked=${on} onChange=${onPick} />
+  return html`<label class=${'opt' + (big ? ' big' : '') + (on ? ' on' : '') + (disabled ? ' disabled' : '')}>
+    <input type="radio" name=${group} checked=${on} onChange=${onPick} disabled=${disabled} />
     ${desc ? html`<span><span>${label}</span><span class="desc">${desc}</span></span>` : label}
   </label>`;
 }
 
-function Settings({ s, set, label, onBack, onSave }) {
+function Settings({ s, set, label, onBack, onSave, signedIn }) {
   const up = (patch) => set({ ...s, ...patch });
   const o = (group, key, value, lbl, desc, big) => html`<${Opt} group=${group} value=${value} current=${s[key]} label=${lbl} desc=${desc} big=${big} onPick=${() => up({ [key]: value })} />`;
   return html`<section class="card" aria-labelledby="create-h">
     <h2 id="create-h">Game settings</h2>
+    <fieldset><legend>Who can join</legend>
+      <div class="opts two">
+        <${Opt} big group="vis" value=${false} current=${!!s.public} label="Private" desc="Only people with the code or link" onPick=${() => up({ public: false })} />
+        <${Opt} big group="vis" value=${true} current=${!!s.public} label="Public" disabled=${!signedIn && !s.public}
+          desc=${signedIn || s.public ? 'Listed on the home page for anyone to join' : 'Sign in to start a public game'} onPick=${() => up({ public: true })} />
+      </div>
+    </fieldset>
     <fieldset><legend>Words allowed</legend>
       ${o('words', 'wordList', 'everyday', 'Everyday words', 'Words most people know. Good for casual games.', true)}
       ${o('words', 'wordList', 'full', 'Full word list', 'Includes obscure and Scrabble-style words like QOPH, XYST and AALII.', true)}
@@ -232,6 +370,7 @@ function Settings({ s, set, label, onBack, onSave }) {
 
 function settingLines(s, hasBots) {
   const lines = [
+    s.public ? 'Public: listed on the home page for anyone to join' : 'Private: only people with the code or link can join',
     s.wordList === 'full' ? 'Full word list, obscure words welcome' : 'Everyday words only',
     'Words of ' + s.minLen + '+ letters',
     s.blockInfl && s.blockRelated ? 'Steals can’t just add a plural, tense or related form'
@@ -256,6 +395,10 @@ const ICON = {
 };
 
 // ───────────────────────── lobby
+// the host removes someone; they can't rejoin this room
+function kick(act, p, onErr = (m) => alert(m)) {
+  if (confirm('Remove ' + p.name + ' from this game? They won’t be able to rejoin it.')) act('kick', { id: p.id }).catch((e) => onErr(e.message));
+}
 const STRENGTHS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]; // bots, set one by one
 function Lobby({ room, onLeave, onEdit, act }) {
   const [copied, setCopied] = useState('');
@@ -275,6 +418,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
   const setStrength = (id, strength) => act('botStrength', { id, strength }).catch((e) => setErr(e.message));
   const watching = room.watchers.some((w) => w.id === room.me);
   const setWatch = (play) => { setErr(''); act('watch', { play }).catch((e) => setErr(e.message)); };
+  const kickBtn = (p) => isHost && !p.bot && p.id !== room.me && html`<button type="button" class="chip-x" aria-label=${'Remove ' + p.name} title="Remove from this game" onClick=${() => kick(act, p, setErr)}>×</button>`;
   return html`<section class="card" aria-labelledby="lobby-h">
     <div class="lobby-code">
       <h2 id="lobby-h">Game code</h2>
@@ -295,6 +439,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
           </span>`}
           ${p.bot && !isHost && html`<span class="tag dim">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
           ${p.bot && isHost && html`<button type="button" class="chip-x" aria-label=${'Remove ' + p.name} onClick=${() => removeBot(p.id)}>×</button>`}
+          ${kickBtn(p)}
         </li>`)}
         ${isHost && people.length < MAX_SEATS && html`<li class="add"><button type="button" onClick=${addBot}>+ Add bot</button></li>`}
       </ul>
@@ -304,6 +449,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
       <ul class="people">
         ${room.watchers.map((w) => html`<li key=${w.id} class=${(w.id === room.me ? 'me' : '') + (w.online ? '' : ' off')}>
           ${w.name}${w.id === room.me ? ' (you)' : ''}${w.id === room.hostId && html`<span class="tag">Host</span>`}
+          ${kickBtn(w)}
         </li>`)}
       </ul>
     </div>`}
@@ -312,7 +458,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
       : html`<button type="button" class="linkish" onClick=${() => setWatch(false)}>Just watch instead</button>`}</p>
     <div class="field" style="gap:8px">
       <h3>Settings</h3>
-      <ul class="settings-list">${settingLines(room.settings, people.some((p) => p.bot)).map((l) => html`<li>${l}</li>`)}</ul>
+      <ul class="settings-list">${settingLines({ ...room.settings, public: room.public }, people.some((p) => p.bot)).map((l) => html`<li>${l}</li>`)}</ul>
     </div>
     ${err && html`<p class="err" role="status">${err}</p>`}
     <div class="actions">
@@ -534,7 +680,10 @@ function Game({ room, act, watching, isHost }) {
   // typing anywhere on the page goes into the word bar
   useEffect(() => {
     const onKey = (e) => {
-      if (document.querySelector('.howto')) return; // the how-to-play cards are open: keys are theirs
+      if (document.querySelector('.howto')) { // the how-to-play cards are open: keys are theirs, and none reach the word bar
+        if (e.target && e.target.id === 'word-input') e.preventDefault();
+        return;
+      }
       const t = e.target;
       const field = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
       if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && (!field || t.id === 'word-input')) {
@@ -710,6 +859,7 @@ function Game({ room, act, watching, isHost }) {
                 ${p.bot && html`<span class="tag dim bot-level">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
                 ${flipping && html`<span class="turn-dot" role="img" aria-label="Flipping" title="Their turn to flip"></span>`}
                 ${p.left && html`<span class="badge dim">Left</span>`}
+                ${isHost && !p.bot && !p.left && p.id !== room.me && html`<button type="button" class="chip-x kick" aria-label=${'Remove ' + p.name} title="Remove from this game" onClick=${() => kick(act, p)}>×</button>`}
               </div>
               <span class="score">${score(p)}<small> pts</small></span>
             </div>
@@ -824,7 +974,7 @@ function Watching({ room, act }) {
 }
 
 // header chip: an eye and how many are watching; tap it for their names (floats, takes no room)
-function WatchCount({ room }) {
+function WatchCount({ room, act, isHost }) {
   const [open, setOpen] = useState(false);
   const names = room.watchers.map((w) => w.name + (w.id === room.me ? ' (you)' : ''));
   useEffect(() => {
@@ -836,7 +986,8 @@ function WatchCount({ room }) {
   return html`<div class="watch-count">
     <button type="button" class="btn sm" aria-expanded=${open ? 'true' : 'false'} aria-label=${names.length + ' watching: ' + names.join(', ')}
       title=${'Watching: ' + names.join(', ')} onClick=${() => setOpen(!open)}>${ICON.eye}<span>${names.length}</span></button>
-    ${open && html`<div class="watch-pop" role="status"><b>Watching</b>${names.map((n) => html`<div>${n}</div>`)}</div>`}
+    ${open && html`<div class="watch-pop" role="status"><b>Watching</b>${room.watchers.map((w, i) => html`<div class="wp-row">${names[i]}
+      ${isHost && w.id !== room.me && html`<button type="button" class="chip-x" aria-label=${'Remove ' + w.name} title="Remove from this game" onClick=${() => kick(act, w)}>×</button>`}</div>`)}</div>`}
   </div>`;
 }
 

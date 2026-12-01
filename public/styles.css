@@ -360,3 +360,41 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
 .dots i.on { background: var(--ink); }
 .btn.icon.help { font: 800 20px Nunito, sans-serif; }
+
+/* home: your card on the left, open public games on the right (stacked on narrow screens) */
+.home { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 24px; align-items: start; width: 100%; max-width: 1040px; margin: 0 auto; }
+.home .card { max-width: none; align-self: start; }
+.opts.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 520px) { .opts.two { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .home { grid-template-columns: minmax(0, 1fr); max-width: 520px; } }
+.open-games { gap: 14px; }
+.og-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow-y: auto; }
+.og { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; border: 2px solid var(--line); background: #FFFDF5; }
+.og-main { flex: 1 1 auto; min-width: 0; }
+.og-main p { margin: 0; }
+.og-title { display: flex; align-items: center; gap: 8px; font: 700 18px Fredoka, sans-serif; }
+.og-sub { font-size: 13px; color: var(--muted); font-weight: 700; margin-top: 2px !important; }
+.og-names { font-size: 14px; margin-top: 4px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.og .btn { flex: none; }
+.og-empty { padding: 26px 16px; text-align: center; border: 2px dashed var(--line); border-radius: 16px; }
+.og-empty p { margin: 0; font-weight: 800; }
+.og-empty .note { margin-top: 6px; font-weight: 600; }
+.note { margin: 0; font-size: 14px; color: var(--muted); }
+.account { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--bg); }
+.account p { margin: 0; font-size: 15px; }
+.account .stats { font-size: 13px; color: var(--muted); font-weight: 700; }
+.signin-hint { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.signin-hint .linkish { color: var(--ink); }
+.opt.disabled { opacity: .55; cursor: not-allowed; }
+.player-head .chip-x.kick { width: 22px; height: 22px; font-size: 14px; margin: 0; opacity: .55; }
+.player-head .chip-x.kick:hover { opacity: 1; }
+.wp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wp-row .chip-x { width: 22px; height: 22px; font-size: 14px; margin: 0; }
+
+/* sign-in screen */
+.btn.google { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 56px; font-size: 18px; box-shadow: 0 4px 0 var(--ink); }
+.btn.google:hover { background: var(--bg); }
+.note.center { text-align: center; margin-top: -8px; }
+.foot-links { margin: 0; display: flex; justify-content: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.foot-links .linkish { color: var(--muted); }
+.account .who { font-size: 13px; color: var(--muted); }

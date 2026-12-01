@@ -9,6 +9,8 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import * as R from './lib/rules.js';
+import { openStore } from './lib/store.js';
+import { badName, usernameProblem } from './lib/names.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -19,6 +21,38 @@ const MAX_PLAYERS = 5; // seats; anyone past that watches
 const ROOM_TTL = 12 * 3600e3;    // rooms nobody has touched for this long are dropped
 const AWAY_PASS = 8000;          // an offline flipper loses the turn after this long
 fs.mkdirSync(STATE_DIR, { recursive: true });
+
+// ───────────────────────── accounts, stats and telemetry (lib/store.js)
+const store = openStore(path.join(STATE_DIR, 'sahanagrams.db'));
+store.prune();
+setInterval(() => store.prune(), 6 * 3600e3).unref();
+// Sign in with Google. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to turn it on; the URLs can be
+// pointed at a stand-in for tests. Only the Google account id (sub) is kept, never an email.
+const GOOGLE = {
+  id: process.env.GOOGLE_CLIENT_ID || '', secret: process.env.GOOGLE_CLIENT_SECRET || '',
+  authUrl: process.env.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth',
+  tokenUrl: process.env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
+};
+const ADMIN_KEY = process.env.ADMIN_KEY || ''; // GET /admin/report?key=… (off unless set)
+// telemetry never gets in the way of a game
+function track(type, info) { try { store.track(type, info); } catch (e) { console.error('track failed', e.message); } }
+
+// At most `max` calls per key (an IP) per window.
+function limiter(max, windowMs) {
+  const hits = new Map();
+  return (key) => {
+    const now = Date.now();
+    const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
+    const ok = recent.length < max;
+    if (ok) recent.push(now);
+    hits.delete(key); hits.set(key, recent);
+    if (hits.size > 5000) hits.delete(hits.keys().next().value);
+    return ok;
+  };
+}
+const [CREATE_MAX, CREATE_SECS] = (process.env.CREATE_LIMIT || '10/600').split('/').map(Number); // rooms per IP per 10 min
+const createLimit = limiter(CREATE_MAX, CREATE_SECS * 1000);
+const errorLimit = limiter(20, 3600e3); // browser error reports per IP per hour
 
 const t0 = Date.now();
 const dict = R.loadDict(path.join(ROOT, 'data', 'words.json'));
@@ -34,9 +68,10 @@ const cleanName = (n) => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 16
 const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z]/g, '');
 
 // ───────────────────────── rooms
-// room = { code, hostId, settings, phase:'lobby'|'game', players:[{id,token,name,words,left,offSince}],
-//          watchers:[{id,token,name,next}], game, touched }. Watchers see everything but can't play;
-//          next = they want a seat in the next game.
+// room = { code, hostId, settings, public, phase:'lobby'|'game', players:[{id,token,name,words,left,offSince,userId}],
+//          watchers:[{id,token,name,next,userId}], kicked:[{token,userId,name}], game, touched }.
+//          Watchers see everything but can't play; next = they want a seat in the next game.
+//          userId: a signed-in person's account (their name is their username). public: listed on the home page.
 const rooms = new Map();
 try {
   for (const r of JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))) if (Date.now() - r.touched < ROOM_TTL) rooms.set(r.code, r);
@@ -45,6 +80,8 @@ try {
 for (const r of rooms.values()) {
   R.upgradeGame(r.game);
   r.watchers ||= [];
+  r.kicked ||= [];
+  if (r.game && r.game.over) r.game.recorded = true; // finished before results were recorded
   r.settings.endAfter ||= R.DEFAULT_SETTINGS.endAfter; // rooms saved before the setting existed
   for (const p of r.players) p.offSince = Date.now(); // nobody is connected yet
 }
@@ -65,6 +102,7 @@ async function save() {
 function saveAndExit() {
   try { if (saveTimer) { fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify([...rooms.values()])); fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); } }
   catch (e) { console.error('save failed', e); }
+  try { store.close(); } catch {}
   process.exit(0);
 }
 process.on('SIGTERM', saveAndExit);
@@ -98,6 +136,7 @@ function snapshot(room, forWatchers = false) {
   return {
     code: room.code,
     hostId: room.hostId,
+    public: !!room.public,
     phase: room.phase,
     settings: room.settings,
     players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, strength: p.bot ? p.strength || 'normal' : undefined, online: !!p.bot || on.has(p.id) })),
@@ -163,6 +202,7 @@ function sendTo(c, room, body) {
 // (someone connecting or dropping off), which don't need writing to disk.
 function changed(room, save = true) {
   room.touched = Date.now();
+  if (room.game && room.game.over && !room.game.recorded) { room.game.recorded = true; gameOver(room); }
   const bodies = {}; // one for players, one for watchers, each built once
   for (const c of clients) if (c.code === room.code) {
     const w = isWatcher(room, c.pid);
@@ -175,6 +215,7 @@ function auth(body) {
   const room = rooms.get(cleanCode(body.code));
   if (!room) fail('That game doesn’t exist any more.', 404);
   const me = typeof body.token === 'string' && people(room).find((p) => p.token === body.token);
+  if (!me && room.kicked.some((k) => k.token === body.token)) fail('The host removed you from this game.', 403);
   if (!me) fail('You’re not in this game. Join again with the code.', 403);
   return { room, me, watching: room.watchers.includes(me) };
 }
@@ -204,6 +245,7 @@ function nextFlipper(room, fromId) {
 function doFlip(room, byId) {
   const g = room.game;
   R.flip(g);
+  g.lastFlipAt = Date.now();
   if (!g.bag.length) g.endAt = Date.now() + endMs(room); // the last tile: the end clock starts
   g.flipper = nextFlipper(room, byId);
   R.noteChances(dict, room.settings, g, room.players);
@@ -219,45 +261,119 @@ function hostGone(room) {
 // a watcher takes a seat (the same id and token, so their browser carries on)
 function seat(room, w) {
   room.watchers = room.watchers.filter((x) => x !== w);
-  room.players.push({ id: w.id, token: w.token, name: w.name, words: [], offSince: w.offSince });
+  room.players.push({ id: w.id, token: w.token, name: w.name, words: [], offSince: w.offSince, userId: w.userId });
 }
 
 // a new game with everyone still here, plus watchers who asked to play next
 function startGame(room) {
+  abandoned(room);
   room.players = active(room);
   for (const w of [...room.watchers]) if (w.next && room.players.length < MAX_PLAYERS) seat(room, w);
   if (room.players.length < 2) fail('You need at least one friend (or a bot) to start.');
   for (const p of room.players) p.words = [];
   room.game = R.newGame(room.settings);
   room.game.flipper = room.players.some((p) => p.id === room.hostId) ? room.hostId : room.players[0].id;
+  room.game.startedAt = Date.now();
   room.phase = 'game';
+  const bots = room.players.filter((p) => p.bot);
+  track('game_start', { code: room.code, humans: room.players.length - bots.length, bots: bots.map((p) => p.strength || 'normal'), public: !!room.public });
+}
+
+// a game left unfinished (restart, or back to the lobby): counted, but no results
+function abandoned(room) {
+  const g = room.game;
+  if (g && !g.over) track('game_abandon', { code: room.code, ms: g.startedAt ? Date.now() - g.startedAt : null, flipped: g.total - g.bag.length });
+}
+
+// A game just ended: one telemetry event, and each signed-in player's result for their stats.
+function gameOver(room) {
+  const g = room.game;
+  const ps = room.players;
+  const pts = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
+  const origins = Object.values(g.origins || {});
+  const made = (p) => origins.filter((o) => o.pid === p.id);
+  const bots = ps.filter((p) => p.bot).map((p) => p.strength || 'normal');
+  const how = g.endHow || 'no-words';
+  track('game_end', { code: room.code, how, ms: g.startedAt ? Date.now() - g.startedAt : null, humans: ps.length - bots.length, bots,
+    words: origins.length, scores: ps.map(pts), public: !!room.public });
+  const signed = ps.filter((p) => p.userId && !p.bot);
+  if (!signed.length) return;
+  try {
+    store.recordGame(
+      { code: room.code, startedAt: g.startedAt || null, endedAt: Date.now(), how, public: room.public, humans: ps.length - bots.length, bots, settings: room.settings },
+      signed.map((p) => ({
+        userId: p.userId,
+        place: 1 + ps.filter((o) => pts(o) > pts(p)).length, // ties share a place
+        players: ps.length,
+        score: pts(p),
+        words: made(p).length,
+        steals: made(p).filter((o) => o.from.some((f) => f.pid !== p.id)).length,
+        longest: p.words.reduce((best, w) => (w.text.length > best.length ? w.text : best), '') || null,
+      })),
+    );
+  } catch (e) { console.error('recording the game failed', e); }
+}
+
+// The name someone plays under: a signed-in person's username, or the guest name they typed,
+// which can't be offensive or someone's username.
+function nameFor(b, ctx) {
+  if (ctx.user && ctx.user.id) return ctx.user.username;
+  const name = cleanName(b.name);
+  if (!name) fail('Pop your name in first.');
+  if (badName(name)) fail('Please pick a different name.');
+  if (store.usernameTaken(name)) fail('That’s someone’s username. Sign in if it’s yours, or pick another name.');
+  return name;
+}
+const uidOf = (ctx) => (ctx.user && ctx.user.id) || null;
+const isKicked = (room, ctx, name) => room.kicked.some((k) => (uidOf(ctx) ? k.userId === uidOf(ctx) : k.name === name.toLowerCase()));
+const VIA = new Set(['code', 'link', 'public']);
+
+// someone leaves (or is removed): watchers and lobby players go; in a game their words stay on the table
+function removePerson(room, me, watching) {
+  if (watching) room.watchers = room.watchers.filter((w) => w !== me);
+  else if (room.phase === 'lobby') room.players = room.players.filter((p) => p !== me);
+  else me.left = true;
+  if (!humans(room).length && !room.watchers.length) { rooms.delete(room.code); persist(); }
+  else {
+    hostGone(room);
+    if (room.game && room.game.flipper === me.id) room.game.flipper = nextFlipper(room, me.id);
+    changed(room);
+  }
+  for (const c of clients) if (c.code === room.code && c.pid === me.id) c.res.end();
 }
 
 // ───────────────────────── actions: body → result. Each one ends with changed(room).
 const ACTIONS = {
-  create(b) {
-    const name = cleanName(b.name);
-    if (!name) fail('Pop your name in first.');
+  create(b, ctx) {
+    const name = nameFor(b, ctx);
+    const pub = !!(b.settings && b.settings.public);
+    if (pub && !uidOf(ctx)) fail('Sign in to start a public game.', 403);
+    if (!createLimit(ctx.ip)) fail('You’ve started a lot of games just now. Try again in a few minutes.', 429);
     const code = makeCode();
-    const p = { id: pidGen(), token: token(), name, words: [] };
-    const room = { code, hostId: p.id, settings: R.cleanSettings(b.settings), phase: 'lobby', players: [p], watchers: [], game: null, touched: Date.now() };
+    const p = { id: pidGen(), token: token(), name, words: [], userId: uidOf(ctx) || undefined };
+    const room = { code, hostId: p.id, settings: R.cleanSettings(b.settings), public: pub, phase: 'lobby', players: [p], watchers: [], kicked: [], game: null, touched: Date.now() };
     rooms.set(code, room);
+    track('room_create', { code, uid: uidOf(ctx), public: pub });
     changed(room);
     return { code, token: p.token };
   },
 
-  join(b) {
-    const name = cleanName(b.name);
+  join(b, ctx) {
     const code = cleanCode(b.code);
-    if (!name) fail('Pop your name in first.');
     if (code.length !== 4) fail('Game codes are 4 letters.');
+    const name = nameFor(b, ctx);
     const room = rooms.get(code);
     if (!room) fail('No game with the code ' + code + '. Check it with your host.', 404);
-    // same name as someone who's disconnected: take their seat back (e.g. switched phones)
-    const same = people(room).find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (isKicked(room, ctx, name)) fail('The host removed you from this game.', 403);
+    const uid = uidOf(ctx);
+    track('room_join', { code, uid, via: VIA.has(b.via) ? b.via : 'code', watch: !!b.watch });
+    // a signed-in person's own seat (on another device, say), or a guest with the same name as someone
+    // who's disconnected: take that seat back. Nobody can take a signed-in player's seat by name.
+    const same = (uid && people(room).find((p) => p.userId === uid)) || people(room).find((p) => p.name.toLowerCase() === name.toLowerCase());
     if (same) {
       if (same.bot) fail('There’s a bot called ' + same.name + ' in this game. Try another name.');
-      if (online(room, same.id) && !same.left) fail('Someone called ' + same.name + ' is already in this game. Try another name.');
+      if (same.userId !== (uid || undefined) && (same.userId || uid)) fail('Someone called ' + same.name + ' is already in this game. Try another name.');
+      if (!uid && online(room, same.id) && !same.left) fail('Someone called ' + same.name + ' is already in this game. Try another name.');
       same.token = token();
       same.left = false;
       same.name = name;
@@ -267,15 +383,29 @@ const ACTIONS = {
     }
     // asked to watch, or the game has already started (or is full): watch, and play from the next game
     if (b.watch || room.phase !== 'lobby' || active(room).length >= MAX_PLAYERS) {
-      const w = { id: pidGen(), token: token(), name, next: false };
+      const w = { id: pidGen(), token: token(), name, next: false, userId: uid || undefined };
       room.watchers.push(w);
       changed(room);
       return { code, token: w.token, watching: true };
     }
-    const p = { id: pidGen(), token: token(), name, words: [] };
+    const p = { id: pidGen(), token: token(), name, words: [], userId: uid || undefined };
     room.players.push(p);
     changed(room);
     return { code, token: p.token };
+  },
+
+  // the host removes someone (players or watchers, in the lobby or mid-game). They can't come back:
+  // signed in, by account; as a guest, by name. Mid-game their words stay on the table, like leaving.
+  kick(b) {
+    const { room, me } = auth(b);
+    needHost(room, me);
+    const them = people(room).find((p) => p.id === b.id && !p.left);
+    if (!them || them.bot) fail('They’re not in this game.');
+    if (them === me) fail('You can’t remove yourself. Leave instead.');
+    room.kicked = [...room.kicked, { token: them.token, userId: them.userId || null, name: them.name.toLowerCase() }].slice(-50);
+    them.token = token(); // their browser's token stops working
+    track('kick', { code: room.code, phase: room.phase });
+    removePerson(room, them, isWatcher(room, them.id));
   },
 
   // switch between playing and watching. In the lobby it happens now; during a game a watcher
@@ -289,7 +419,7 @@ const ACTIONS = {
         seat(room, me);
       } else if (!play && !watching) {
         room.players = room.players.filter((p) => p !== me);
-        room.watchers.push({ id: me.id, token: me.token, name: me.name, next: false });
+        room.watchers.push({ id: me.id, token: me.token, name: me.name, next: false, userId: me.userId });
       }
     } else if (watching) me.next = play;
     else fail('You can switch to watching between games.');
@@ -299,10 +429,13 @@ const ACTIONS = {
   // the client asks this when its live stream drops, to tell "seat gone" from a network blip
   check(b) { auth(b); },
 
-  settings(b) {
+  settings(b, ctx) {
     const { room, me } = auth(b);
     needHost(room, me);
     if (room.phase !== 'lobby') fail('Settings can only change in the lobby.');
+    const pub = !!(b.settings && b.settings.public);
+    if (pub && !room.public && !uidOf(ctx)) fail('Sign in to make a game public.', 403);
+    room.public = pub;
     room.settings = R.cleanSettings(b.settings, room.settings);
     changed(room);
   },
@@ -382,6 +515,7 @@ const ACTIONS = {
         try { ok = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected, { anyWord: true }); } catch {}
         if (ok) {
           R.noteRejected(room.game, me.id, me.name, ok);
+          track('reject', { code: room.code, uid: me.userId || null, word: ok.word });
           changed(room);
           fail(e.message + ' If everyone agrees it’s a word, pause and accept it.');
         }
@@ -389,6 +523,8 @@ const ACTIONS = {
       fail(e.message);
     }
     const out = R.commit(room.game, room.players, me.id, res);
+    const g = room.game;
+    track('claim', { code: room.code, uid: me.userId || null, word: res.word, steal: res.chosen.length > 0, ms: g.lastFlipAt ? Date.now() - g.lastFlipAt : null });
     R.endCheck(dict, room.settings, room.game, room.players);
     changed(room);
     return out;
@@ -408,8 +544,10 @@ const ACTIONS = {
   undo(b) {
     const { room, me } = player(b);
     needGame(room);
+    const entry = room.game.log.find((e) => e.id === String(b.id || ''));
     try { R.undoClaim(room.game, room.players, String(b.id || ''), me.name); }
     catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
+    track('undo', { code: room.code, uid: me.userId || null, word: entry && entry.word });
     changed(room);
   },
 
@@ -417,8 +555,10 @@ const ACTIONS = {
   accept(b) {
     const { room, me } = player(b);
     needGame(room);
+    const entry = room.game.log.find((e) => e.id === String(b.id || ''));
     try { R.acceptWord(room.game, room.players, String(b.id || ''), me.name); }
     catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
+    track('accept', { code: room.code, uid: me.userId || null, word: entry && entry.word });
     changed(room);
   },
 
@@ -443,6 +583,7 @@ const ACTIONS = {
     if (g.paused) fail('The game is paused.');
     if (g.bag.length) fail('There are still tiles in the bag.');
     g.over = true;
+    g.endHow = 'manual';
     g.endNote = '';
     g.log.unshift({ id: 'e' + g.nextWord, t: 'end', pid: me.id, name: me.name });
     changed(room);
@@ -451,6 +592,7 @@ const ACTIONS = {
   lobby(b) {
     const { room, me } = auth(b);
     needHost(room, me);
+    abandoned(room);
     room.phase = 'lobby';
     room.game = null;
     room.players = active(room);
@@ -461,16 +603,50 @@ const ACTIONS = {
 
   leave(b) {
     const { room, me, watching } = auth(b);
-    if (watching) room.watchers = room.watchers.filter((w) => w !== me);
-    else if (room.phase === 'lobby') room.players = room.players.filter((p) => p !== me);
-    else me.left = true; // their words stay on the table and can still be stolen
-    if (!humans(room).length && !room.watchers.length) { rooms.delete(room.code); persist(); }
-    else {
-      hostGone(room);
-      if (room.game && room.game.flipper === me.id) room.game.flipper = nextFlipper(room, me.id);
-      changed(room);
+    track('leave', { code: room.code, uid: me.userId || null, phase: room.phase, watching, over: !!(room.game && room.game.over) });
+    removePerson(room, me, watching); // mid-game, their words stay on the table and can still be stolen
+  },
+
+  // ── accounts
+  me(b, ctx) {
+    const u = ctx.user;
+    return { google: !!GOOGLE.id, user: u && u.id ? { username: u.username, stats: store.stats(u.id) } : null, pending: !!(u && u.pending) };
+  },
+  // signed in with Google for the first time: pick the username everyone will see
+  username(b, ctx) {
+    if (!ctx.user || !ctx.user.pending) fail('Sign in with Google first.', 403);
+    const u = String(b.username || '').trim();
+    const problem = usernameProblem(u);
+    if (problem) fail(problem);
+    if (store.usernameTaken(u)) fail('That username is taken. Try another.');
+    let user;
+    try { user = store.createUser(ctx.user.sub, u); } catch { fail('That username is taken. Try another.'); }
+    track('signup', { uid: user.id });
+    return { username: u };
+  },
+
+  // ── public rooms for the home page: hosts who are here, games not yet over
+  publicRooms() {
+    const list = [];
+    for (const r of rooms.values()) {
+      if (!r.public || !online(r, r.hostId) || (r.game && r.game.over)) continue;
+      const ps = active(r);
+      const host = people(r).find((p) => p.id === r.hostId);
+      list.push({
+        code: r.code, host: host ? host.name : '', phase: r.phase,
+        players: ps.map((p) => p.name), bots: ps.filter((p) => p.bot).length, seats: MAX_PLAYERS, watchers: r.watchers.length,
+        open: r.phase === 'lobby' && ps.length < MAX_PLAYERS,
+        settings: { wordList: r.settings.wordList, minLen: r.settings.minLen, bag: r.settings.bag },
+      });
     }
-    for (const c of clients) if (c.code === room.code && c.pid === me.id) c.res.end();
+    list.sort((a, b) => b.open - a.open || b.players.length - a.players.length);
+    return { rooms: list.slice(0, 30) };
+  },
+
+  // something went wrong in a browser
+  clientError(b, ctx) {
+    if (!errorLimit(ctx.ip)) return;
+    track('client_error', { msg: String(b.msg || '').slice(0, 300), src: String(b.src || '').slice(0, 200), line: Number(b.line) || null });
   },
 };
 
@@ -521,6 +697,7 @@ setInterval(() => {
     if (!g.bag.length) {
       if (now >= endAt(room)) {
         g.over = true;
+        g.endHow = 'timer';
         g.endNote = 'Time’s up: ' + endMs(room) / 1000 + ' seconds after the last tile was flipped.';
         changed(room);
       }
@@ -614,6 +791,51 @@ async function serveInvite(req, res, code) {
   sendStatic(req, res, v.page);
 }
 
+// ───────────────────────── sign in with Google (OAuth 2.0 authorization code flow, scope openid only)
+const cookies = (req) => Object.fromEntries((req.headers.cookie || '').split(/;\s*/).filter(Boolean).map((c) => {
+  const i = c.indexOf('=');
+  return [c.slice(0, i), decodeURIComponent(c.slice(i + 1))];
+}));
+const httpsOf = (req) => (req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+const originOf = (req) => process.env.PUBLIC_URL || (httpsOf(req) ? 'https' : 'http') + '://' + req.headers.host;
+const cookie = (req, name, value, maxAge) => `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}` + (httpsOf(req) ? '; Secure' : '');
+const ipOf = (req) => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
+const safeNext = (n) => (typeof n === 'string' && /^\/(?!\/)[\w\-/]*$/.test(n) ? n : '/');
+function redirect(res, to, setCookies = []) {
+  res.writeHead(302, { Location: to, 'Set-Cookie': setCookies, 'Cache-Control': 'no-store' });
+  res.end();
+}
+
+async function googleStart(req, res, url) {
+  if (!GOOGLE.id) return send(res, 404, 'Sign in isn’t set up.');
+  const state = crypto.randomBytes(16).toString('hex');
+  const next = safeNext(url.searchParams.get('next'));
+  const q = new URLSearchParams({ client_id: GOOGLE.id, redirect_uri: originOf(req) + '/auth/google/callback', response_type: 'code', scope: 'openid', state, prompt: 'select_account' });
+  redirect(res, GOOGLE.authUrl + '?' + q, [cookie(req, 'sg_oauth', state + ' ' + next, 600)]);
+}
+
+async function googleDone(req, res, url) {
+  const [state, next] = (cookies(req).sg_oauth || '').split(' ');
+  const clear = cookie(req, 'sg_oauth', '', 0);
+  if (!GOOGLE.id || !state || url.searchParams.get('state') !== state || !url.searchParams.get('code')) return redirect(res, '/?signin=failed', [clear]);
+  let sub = null;
+  try {
+    const r = await fetch(GOOGLE.tokenUrl, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ code: url.searchParams.get('code'), client_id: GOOGLE.id, client_secret: GOOGLE.secret, redirect_uri: originOf(req) + '/auth/google/callback', grant_type: 'authorization_code' }),
+    });
+    const t = await r.json();
+    // the ID token comes straight from Google over HTTPS, so its claims can be read without checking the signature
+    const claims = JSON.parse(Buffer.from(String(t.id_token).split('.')[1], 'base64url').toString());
+    if (claims.aud === GOOGLE.id && /^(https:\/\/)?accounts\.google\.com$/.test(claims.iss) && claims.exp * 1000 > Date.now() && claims.sub) sub = String(claims.sub);
+  } catch (e) { console.error('google sign-in failed', e.message); }
+  if (!sub) return redirect(res, '/?signin=failed', [clear]);
+  const tok = store.newSession(sub);
+  const who = store.session(tok);
+  track('signin', { uid: who.id || null, new: !!who.pending });
+  redirect(res, safeNext(next), [clear, cookie(req, 'sg_session', tok, 180 * 86400)]);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
@@ -636,9 +858,22 @@ const server = http.createServer(async (req, res) => {
     }
     const m = p.match(/^\/api\/(\w+)$/);
     if (m && req.method === 'POST') {
+      if (m[1] === 'logout') {
+        store.endSession(cookies(req).sg_session);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': cookie(req, 'sg_session', '', 0), 'Cache-Control': 'no-store' });
+        return res.end('{"ok":true}');
+      }
       if (!Object.hasOwn(ACTIONS, m[1])) return send(res, 404, { error: 'Unknown action.' });
-      const out = ACTIONS[m[1]](await readJson(req));
+      const ctx = { user: store.session(cookies(req).sg_session), ip: ipOf(req) };
+      const out = ACTIONS[m[1]](await readJson(req), ctx);
       return send(res, 200, out || { ok: true });
+    }
+    if (p === '/auth/google') return googleStart(req, res, url);
+    if (p === '/auth/google/callback') return googleDone(req, res, url);
+    if (p === '/admin/report') {
+      const key = Buffer.from(String(url.searchParams.get('key') || ''));
+      if (!ADMIN_KEY || key.length !== Buffer.byteLength(ADMIN_KEY) || !crypto.timingSafeEqual(key, Buffer.from(ADMIN_KEY))) return send(res, 404, 'Not found');
+      return send(res, 200, store.report(Number(url.searchParams.get('days')) || 30));
     }
     if (p === '/healthz') return send(res, 200, 'ok');
     // the page itself, at / and at /ABCD invite links
@@ -651,6 +886,7 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     if (e instanceof GameError) return send(res, e.status || 400, { error: e.message });
     console.error(e);
+    track('server_error', { msg: String(e && e.message).slice(0, 300), path: p });
     send(res, 500, { error: 'Something went wrong.' });
   }
 });

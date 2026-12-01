@@ -68,7 +68,25 @@ End of game (Vaibhav's request): the left column swaps the tiles and word bar fo
 
 ## Screens and flow
 
-Home (enter name → start a game, or join with a 4-letter code) → Settings (host only) → Lobby (big code tiles, copy invite, player list, settings summary; host starts the game, guests wait) → Game → back to lobby.
+Sign-in screen → Home screen → Settings (host only) → Lobby (big code tiles, copy invite, player list, settings summary; host starts the game, guests wait) → Game → back to lobby. ("Lobby" is a room's waiting room; the screen with Start a new game is the home screen.)
+
+- Sign-in screen (Vaibhav, 2026-12-01), for signed-out visitors: a big "Sign in with Google" button ("Keep your stats and start public games."), then "or join a friend's game as a guest": name, game code, Join/Spectate. Links at the bottom: "Continue as guest" (remembered in that browser, `sg:guest`) and How to play. Skipped when sign in isn't set up (no `GOOGLE_CLIENT_ID`).
+- Home screen, signed in or as a guest: left card "Hi, <username>" with stats and Sign out (guests: a name field and a small Sign in link), Start a new game, join with a code, How to play. Right card: Open games (public rooms), checked every 4 s; Join for a lobby with seats, Watch otherwise. Under 860px they stack.
+- First sign in: "Pick a username" (3 to 16 letters, numbers or underscores, starting with a letter; unique ignoring case). It's the only name other players see.
+- Invite links (`/ABCD`): the sign-in screen with the code filled in when signed out, just that game's Join when signed in or a guest.
+
+## Accounts, public rooms, moderation and telemetry (Vaibhav, 2026-12-01)
+
+- Storage: `lib/store.js`, one SQLite file (`sahanagrams.db`, Node 24's built-in `node:sqlite`, so Node 24+ is required) next to `rooms.json` on the volume. Tables: users, sessions (only hashes of tokens), games and results (one row per signed-in player per finished game: place, score, words made, steals, longest word; for stats now and ELO later), events (telemetry, kept 90 days).
+- Sign in with Google: `/auth/google` → Google → `/auth/google/callback`, scope `openid` only. Only Google's account id (`sub`) is kept, never an email. Session cookie `sg_session` (HttpOnly, 6 months). Env: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (`GOOGLE_AUTH_URL`/`GOOGLE_TOKEN_URL` only for tests), optional `PUBLIC_URL`. Redirect URIs to register in Google Cloud: `https://sahanagrams.com/auth/google/callback` and `https://sahanagrams.vaibhavramamoorthy.com/auth/google/callback`.
+- Guests can still play without signing in. Signed-in players play under their username (whatever name is sent), seats carry `userId`, and joining again from another device takes their own seat back. Nobody takes a signed-in player's seat by name, and a guest can't use anyone's username as a name.
+- Stats on the home screen: games, wins (ties share first), points, longest word. ELO isn't built yet (Vaibhav: later, including fixed bot ratings).
+- Public rooms: a "Who can join" setting (Private/Public, private by default). Only signed-in people can make a game public (create or lobby settings). `publicRooms` lists public rooms whose host is connected and whose game isn't over, open lobbies first.
+- Removing people (`kick`, host only): the × on players and watchers in the lobby, on player cards in a game, and in the watcher popover. They're kept out of that room by account (signed in) or name (guest), and their old token gets "The host removed you from this game." Mid-game it's like leaving: their words stay on the table.
+- Names: `lib/names.js` `badName` turns down offensive guest names and usernames, undoing disguises (sh1t, f*ck, f u c k, fuuuck); short words that hide in normal names (ass, dick, cock) only count as whole words, so Cassandra and Hitchcock are fine.
+- Room creation limit: 10 per IP per 10 minutes (`CREATE_LIMIT=max/seconds` to change).
+- Telemetry (`track` in server.js; never names, only account ids): room_create, room_join (via code/link/public, watching), game_start (humans, bot levels), game_end (how: no-words/timer/manual, length, scores), game_abandon, claim (word, steal, ms since the flip; humans only), reject/accept/undo (word: for fixing the word list), leave, kick, signin, signup, client_error (from browsers, `reportError` in app.js), server_error. Nothing for the tutorial (Vaibhav). `GET /admin/report?key=ADMIN_KEY&days=30` sums it up: counts, games by day, how games ended, most-rejected/accepted/undone words, errors. Off unless `ADMIN_KEY` is set.
+- Local: `npm run dev:signin` runs the app on localhost:3000 with a stand-in Google page (type any account name; each is a different person), state in `state-dev/`, admin key `dev`.
 
 ## Game screen layout (Vaibhav's choice, 2026-11-28; replaces the prototype's single column)
 
@@ -141,7 +159,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
   - Joining with an offline player's name takes that seat back.
   - An offline flipper is skipped after 8 s.
   - At most 5 players (Vaibhav, 2026-11-29; was 8). Anyone joining a full room watches.
-- Hosting: GitHub `vaibhavram/sahanagrams` → Railway (deploys from `main`, with a volume for state) → `sahanagrams.vaibhavramamoorthy.com`.
+- Hosting: GitHub `vaibhavram/sahanagrams` → Railway (deploys from `main`, with a volume for state) → `sahanagrams.vaibhavramamoorthy.com`. Vaibhav bought `sahanagrams.com` (2026-12-01); its DNS is being set up.
 - Local tools on Vaibhav's Mac (macOS 12):
   - Node comes from nvm.
   - `gh` is at `~/.local/bin/gh`, because Homebrew can't build it here.
@@ -150,7 +168,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
 ## Testing (Vaibhav, 2026-11-30: run all of it for every addition)
 
 Every change gets tests for what it adds or fixes, and nothing ships unless `npm run check` passes.
-- `npm test` (about 50 s): `test/rules.test.js` (game rules, word list), `test/bots.test.js` (bot limits, chances and delays against the agreed table, fixed-dice behaviour, simulated games) and `test/server.test.js` (a real server over HTTP: joining, watching, restart, reject/accept, the end timer).
+- `npm test` (about 50 s): `test/accounts.test.js` (sign in through a stand-in Google, usernames, name checks, public rooms, removing people, stats, the report, the creation limit), `test/rules.test.js` (game rules, word list), `test/bots.test.js` (bot limits, chances and delays against the agreed table, fixed-dice behaviour, simulated games) and `test/server.test.js` (a real server over HTTP: joining, watching, restart, reject/accept, the end timer).
 - `npm run test:e2e` (about 1 to 2 min): `test/e2e/*.e2e.js` drive the real UI in headless Chrome, with several players in separate browser profiles. They cover:
   - creating and joining, flipping with Enter and claiming by typing (`play`)
   - pause keeping tiles still, then accept and undo (`pause`)
@@ -160,10 +178,11 @@ Every change gets tests for what it adds or fixes, and nothing ships unless `npm
   - each bot's level shown next to its name in the player cards (`bots`)
   - word history: a watcher during play, a player while paused and after the game (`history`)
   - how to play: the home link and the in-game "?", stepping through the cards, keys kept out of the game (`howto`)
+  - the sign-in screen, picking a username, a public game found and joined by a guest, removing them, signing out (`accounts`)
   Every browser test also fails on any page error.
 - `npm run check` runs both. GitHub runs it on every push (`.github/workflows/test.yml`).
 - `npm run deploy` (`scripts/deploy.sh`) is the way to ship. It refuses if anything is uncommitted, runs `npm run check`, then pushes, redeploys on Railway, waits for SUCCESS and checks `/healthz`.
-- Helpers: `test/helpers.js` (start a server, call the API, read a player's live state, flip everything) and `test/e2e/browser.js` (Chrome, players, `findMove` and `findNonWord` from the real word list, tile positions). puppeteer-core is the only dev dependency, and it uses the Chrome already installed (`CHROME_PATH` to override).
+- Helpers: `test/helpers.js` (start a server with extra env, call the API with a session cookie, read a player's live state, flip everything, `fakeGoogle`/`signIn`, `stayConnected`) and `test/e2e/browser.js` (Chrome, players, `findMove` and `findNonWord` from the real word list, tile positions). puppeteer-core is the only dev dependency, and it uses the Chrome already installed (`CHROME_PATH` to override).
 - Tests that wait on the server's clock (the end timer, bots) take 10 s or more each; that's expected.
 
 ## Prototype-only pieces (replaced in the real app)

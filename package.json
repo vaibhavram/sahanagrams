@@ -11,10 +11,11 @@
     "test:e2e": "node --test --test-concurrency=1 test/e2e/*.e2e.js",
     "check": "npm test && npm run test:e2e",
     "deploy": "bash scripts/deploy.sh",
-    "botsim": "node scripts/botsim.js"
+    "botsim": "node scripts/botsim.js",
+    "dev:signin": "node scripts/dev-google.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "devDependencies": {
     "puppeteer-core": "^25.19.0"

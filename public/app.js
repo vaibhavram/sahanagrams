@@ -66,6 +66,7 @@ function App() {
   const [creating, setCreating] = useState(false); // settings screen before a game exists
   const [editing, setEditing] = useState(false);   // settings screen from the lobby
   const [draft, setDraft] = useState(DEFAULTS);
+  const [howTo, setHowTo] = useState(false);
 
   const goHome = (err = '') => {
     if (code) ls.set(tokKey(code), null);
@@ -114,7 +115,7 @@ function App() {
     body = html`<${Settings} s=${draft} set=${setDraft} label="Create game" onBack=${() => setCreating(false)} onSave=${confirmCreate} />`;
   } else if (!code) {
     body = html`<${Home} name=${name} setName=${saveName} joinCode=${joinCode} setJoinCode=${(v) => { setJoinCode(v.toUpperCase()); setHomeErr(''); }}
-      err=${homeErr} onCreate=${startCreate} onJoin=${join} onWatch=${() => join(null, true)} />`;
+      err=${homeErr} onCreate=${startCreate} onJoin=${join} onWatch=${() => join(null, true)} onHowTo=${() => setHowTo(true)} />`;
   } else if (!inRoom) {
     body = html`<p class="waiting" style="text-align:center">Loading…</p>`;
   } else if (editing && room.phase === 'lobby') {
@@ -141,6 +142,7 @@ function App() {
         ${'SAHANAGRAMS'.split('').map((c, i) => html`<span aria-hidden="true" style=${`transform:rotate(${ROT[i]}deg)`}>${c}</span>`)}
       </h1>
       ${inGame && html`<div class="head-right">
+        <button type="button" class="btn sm icon help" aria-label="How to play" title="How to play" onClick=${() => setHowTo(true)}>?</button>
         ${room.watchers.length > 0 && html`<${WatchCount} room=${room} />`}
         <button type="button" class=${'btn sm icon' + (sound ? '' : ' muted')} aria-pressed=${sound ? 'true' : 'false'}
           aria-label=${sound ? 'Sound on (turn off)' : 'Sound off (turn on)'} title=${sound ? 'Sound on' : 'Sound off'} onClick=${toggleSound}>${sound ? ICON.soundOn : ICON.soundOff}</button>
@@ -152,11 +154,11 @@ function App() {
       </div>`}
     </header>
     ${body}
-  </div>${code && !online && html`<div class="offline" role="status">Reconnecting…</div>`}</div>`;
+  </div>${howTo && html`<${HowTo} live=${inGame && !room.game.over && !watching} onClose=${() => setHowTo(false)} />`}${code && !online && html`<div class="offline" role="status">Reconnecting…</div>`}</div>`;
 }
 
 // ───────────────────────── home
-function Home({ name, setName, joinCode, setJoinCode, err, onCreate, onJoin, onWatch }) {
+function Home({ name, setName, joinCode, setJoinCode, err, onCreate, onJoin, onWatch, onHowTo }) {
   const fromLink = joinCode.length === 4;
   return html`<section class="card narrow" aria-labelledby="home-h">
     <h2 id="home-h">Let’s play</h2>
@@ -178,6 +180,7 @@ function Home({ name, setName, joinCode, setJoinCode, err, onCreate, onJoin, onW
     </form>
     ${fromLink && html`<button type="button" class="btn ghost" style="align-self:center" onClick=${() => { setJoinCode(''); history.replaceState(null, '', '/'); }}>Start my own game instead</button>`}
     ${err && html`<p class="err" role="status">${err}</p>`}
+    <button type="button" class="linkish howto-link" onClick=${onHowTo}>How to play</button>
   </section>`;
 }
 
@@ -531,6 +534,7 @@ function Game({ room, act, watching, isHost }) {
   // typing anywhere on the page goes into the word bar
   useEffect(() => {
     const onKey = (e) => {
+      if (document.querySelector('.howto')) return; // the how-to-play cards are open: keys are theirs
       const t = e.target;
       const field = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
       if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && (!field || t.id === 'word-input')) {
@@ -837,3 +841,156 @@ function WatchCount({ room }) {
 }
 
 render(html`<${App} />`, document.getElementById('app'));
+
+// ───────────────────────── how to play (home screen link and the "?" in the game header)
+// Three cards are little tile animations (a timeline of frames: each tile's spot, face up or down,
+// highlighted); the last two are still pictures. With reduced motion, each animation shows its last frame.
+const DW = 460, DH = 200, DT = 38; // demo stage size, and one tile step
+
+// Each step lists only what changes; tiles and the rest carry over from the step before.
+function timeline(steps) {
+  let tiles = {}, keep = {};
+  return steps.map(({ ms, instant, enter, tiles: t = {}, ...rest }) => {
+    const next = {};
+    for (const id of new Set([...Object.keys(tiles), ...Object.keys(t)])) next[id] = { ...tiles[id], ...t[id] };
+    tiles = next; keep = { ...keep, ...rest };
+    return { ...keep, ms, instant: !!instant, enter: !!enter, tiles };
+  });
+}
+const row = (word, x, y, extra = {}) => Object.fromEntries(word.split('').map((ch, i) => [ch, { x: x + i * DT, y, r: 0, ...extra }]));
+const typing = (word, ms = 260) => word.split('').map((_, i) => ({ ms: i === word.length - 1 ? 450 : ms, typed: word.slice(0, i + 1) }));
+
+const FLIP_BAG = [[40, 40, -8], [62, 32, 6], [84, 44, -3], [52, 62, 4], [76, 60, -6], [98, 64, 8], [38, 84, 2], [62, 86, -4], [88, 84, 5], [108, 42, -2]];
+const FLIP_SPOTS = { R: [190, 30, -6], A: [290, 64, 5], N: [380, 24, -3], I: [232, 112, 4] };
+const RAIN_SPOTS = { R: [40, 24, -5], A: [130, 58, 6], I: [52, 98, 3], N: [164, 10, -4] };
+const DEMOS = {
+  flip: {
+    letters: { R: 'R', A: 'A', N: 'N', I: 'I', b4: '', b5: '', b6: '', b7: '', b8: '', b9: '' },
+    chips: true,
+    frames: timeline([
+      { ms: 700, instant: true, dot: 0, tiles: Object.fromEntries(['R', 'A', 'N', 'I', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'].map((id, i) => {
+        const [x, y, r] = FLIP_BAG[i]; return [id, { x, y, r, s: 0.5, down: true, hl: false }];
+      })) },
+      ...['R', 'A', 'N', 'I'].map((ch, i, all) => {
+        const [x, y, r] = FLIP_SPOTS[ch];
+        return { ms: i === 3 ? 2400 : 1000, dot: (i + 1) % 2, tiles: { [ch]: { x, y, r, s: 1, down: false, hl: true }, ...(i ? { [all[i - 1]]: { hl: false } } : {}) } };
+      }),
+    ]),
+  },
+  make: {
+    letters: { R: 'R', A: 'A', I: 'I', N: 'N' },
+    bar: true,
+    labels: [['Your words', 270, 40]],
+    frames: timeline([
+      { ms: 800, instant: true, typed: '', caption: '', tiles: Object.fromEntries(Object.entries(RAIN_SPOTS).map(([ch, [x, y, r]]) => [ch, { x, y, r, s: 1, hl: false }])) },
+      ...typing('RAIN'),
+      { ms: 350, enter: true },
+      { ms: 2600, typed: '', caption: 'You flip next.', tiles: row('RAIN', 270, 64, { hl: true }) },
+    ]),
+  },
+  steal: {
+    letters: { R: 'R', A: 'A', I: 'I', N: 'N', G: 'G' },
+    bar: true,
+    labels: [['Sahana', 270, 14], ['You', 270, 124]],
+    frames: timeline([
+      { ms: 700, instant: true, typed: '', tiles: { ...row('RAIN', 270, 36, { s: 1, hl: false }), G: { x: 90, y: 50, r: -4, s: 0.6, o: 0, hl: false } } },
+      { ms: 900, tiles: { G: { s: 1, o: 1, hl: true } } },
+      ...typing('GRAIN'),
+      { ms: 350, enter: true },
+      { ms: 750, typed: '', tiles: { ...row('RAIN', 250, 80), G: { x: 250 + 4 * DT, y: 80, r: 0, hl: false } } }, // gather in the old order: R A I N + G
+      { ms: 2600, tiles: row('GRAIN', 270, 146, { hl: true }) },                                                  // then into GRAIN
+    ]),
+  },
+};
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Scales the fixed-size stage down to fit narrow screens.
+function Stage({ children }) {
+  const ref = useRef(null);
+  const [k, setK] = useState(1);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const fit = () => setK(Math.min(1, el.clientWidth / DW));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return html`<div class="stage-wrap" ref=${ref} style=${`height:${Math.round(DH * k)}px`}>
+    <div class="stage" style=${`transform:scale(${k})`}>${children}</div>
+  </div>`;
+}
+
+function Demo({ name }) {
+  const d = DEMOS[name];
+  const [i, setI] = useState(0);
+  const still = reducedMotion();
+  useEffect(() => {
+    if (still) return;
+    const t = setTimeout(() => setI((i + 1) % d.frames.length), d.frames[i].ms);
+    return () => clearTimeout(t);
+  }, [i]);
+  const f = d.frames[still ? d.frames.length - 1 : i];
+  return html`<${Stage}>
+    <div class=${'demo' + (f.instant ? ' instant' : '')} aria-hidden="true">
+      ${(d.labels || []).map(([t, x, y]) => html`<span class="demo-label" style=${`left:${x}px;top:${y}px`}>${t}</span>`)}
+      ${d.chips && ['You', 'Sahana'].map((n, k) => html`<span class="demo-chip" style=${`left:${20 + k * 92}px;top:160px`}>${f.dot === k && html`<span class="turn-dot"></span>`}${n}</span>`)}
+      ${d.bar && html`<span class=${'demo-bar' + (f.enter ? ' enter' : '')}>${f.typed ? html`${f.typed}<i class="caret"></i>` : html`<em>Type a word…</em>`}</span>`}
+      ${f.caption && html`<span class="demo-label caption" style="left:270px;top:112px">${f.caption}</span>`}
+      ${Object.entries(f.tiles).map(([id, t]) => html`<div key=${id} class=${'demo-t' + (t.down ? ' down' : '') + (t.hl ? ' hl' : '')}
+        style=${`transform:translate(${t.x}px,${t.y}px) rotate(${t.r || 0}deg) scale(${t.s ?? 1});opacity:${t.o ?? 1}`}>${t.down ? '' : d.letters[id]}</div>`)}
+    </div>
+  <//>`;
+}
+
+const demoTiles = (word, from) => stepTiles({ word, from: from ? [{ text: from }] : [] });
+const HOWTO = [
+  { h: 'Take turns flipping tiles into the middle.', p: 'On your turn, press Enter to flip.', demo: 'flip' },
+  { h: 'See a word? Type it out!', p: 'No need to wait for your turn. The first one to type it wins it. Words need 3 or more letters.', demo: 'make' },
+  { h: 'Make a longer word from someone’s whole word plus tiles from the middle. It’s yours now.', p: 'Just type the new word; the game works out what you’re stealing.', demo: 'steal' },
+  { h: 'A steal has to change the word, not just add an ending.', small: 'The host can turn these limits off.',
+    still: () => html`<ul class="howto-still steals">${[['RAINS', false, 'just a plural'], ['RAINED', false, 'just a tense'], ['GRAIN', true, 'a new word']].map(([w, ok, why]) => html`<li>
+      ${demoTiles('RAIN', 'RAIN')}<span class="arrow">→</span>${demoTiles(w, 'RAIN')}<span class=${'verdict' + (ok ? ' ok' : '')}>${ok ? '✓' : '✗'} ${why}</span>
+    </li>`)}</ul>` },
+  { h: 'Each word scores its length minus 2.', p: 'Steal long words, and keep yours from getting stolen.',
+    still: () => html`<ul class="howto-still scores">${[['CAT', 1], ['RAIN', 2], ['GRAIN', 3]].map(([w, n]) => html`<li>
+      ${tilesOf(w)}<span class="pts">${n} ${n === 1 ? 'point' : 'points'}</span>
+    </li>`)}</ul>` },
+];
+
+function HowTo({ onClose, live }) {
+  const [n, setN] = useState(0);
+  const ref = useRef(null);
+  const c = HOWTO[n], last = n === HOWTO.length - 1;
+  const go = (k) => setN((m) => Math.max(0, Math.min(HOWTO.length - 1, m + k)));
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowRight') go(1);
+      else if (e.key === 'ArrowLeft') go(-1);
+    };
+    addEventListener('keydown', onKey);
+    if (ref.current) ref.current.focus();
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+  return html`<div class="modal-back" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <section class="modal howto" role="dialog" aria-modal="true" aria-labelledby="howto-h" tabindex="-1" ref=${ref}>
+      <div class="modal-head">
+        <h2 id="howto-h">How to play</h2>
+        <button type="button" class="chip-x" aria-label="Close" onClick=${onClose}>×</button>
+      </div>
+      ${live && html`<p class="howto-live">The game keeps going.</p>`}
+      ${c.demo ? html`<${Demo} key=${c.demo} name=${c.demo} />` : c.still()}
+      <div class="howto-copy" aria-live="polite">
+        <h3>${c.h}</h3>
+        ${c.p && html`<p>${c.p}</p>`}
+        ${c.small && html`<p class="small">${c.small}</p>`}
+      </div>
+      <div class="howto-nav">
+        <button type="button" class="btn sm" style=${n ? '' : 'visibility:hidden'} onClick=${() => go(-1)}>Back</button>
+        <span class="dots" aria-label=${'Step ' + (n + 1) + ' of ' + HOWTO.length}>${HOWTO.map((_, k) => html`<i class=${k === n ? 'on' : ''}></i>`)}</span>
+        <button type="button" class="btn sm primary" onClick=${() => (last ? onClose() : go(1))}>${last ? 'Let’s play' : 'Next'}</button>
+      </div>
+    </section>
+  </div>`;
+}

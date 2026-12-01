@@ -37,6 +37,14 @@ Undo and accept (only while paused; Vaibhav, 2026-11-29). Any move that can be o
 Word history (Vaibhav, 2026-11-30): tapping any word on the table opens (watchers: any time, including during play; players: while paused and after the game ends) a popup showing how it was made, oldest first: "You made LICK from the middle", then each steal or extension ("Sahana stole your LICK + U E R → LUCKIER"), with each step's tiles and the ones from the middle marked yellow (no legend for that; Vaibhav took it out). Words stolen together fold into the one timeline. Esc, the × or a click outside closes it, and so does resuming. The end screen says "Tap any word to see how it was made." During play, tapping a word still selects it for a steal.
 - `game.origins` (set in `commit`) maps each word id to { word, pid, name, mid (middle letters in word order), from: [{wid, text, pid, name}] }. It's kept for the whole game, independent of the 40-entry play by play, and survives undo. Watchers' copy of the state always has it; players' only while paused or once the game is over (`snapshot(room, forWatchers)`; `changed` builds each copy once). Words made before this existed show "made before word histories were kept".
 
+How to play (Vaibhav, 2026-11-30): five cards in a modal (`HowTo` in `public/app.js`), opened from a "How to play" link at the bottom of the home card and a "?" button at the left of the game header's controls. Copy Vaibhav approved:
+1. Take turns flipping tiles into the middle. / On your turn, press Enter to flip. (animated: tiles flip from the bag, R A N I, with the turn dot moving between You and Sahana)
+2. See a word? Type it out! / No need to wait for your turn. The first one to type it wins it. Words need 3 or more letters. (animated: RAIN typed, tiles fly to Your words, "You flip next.")
+3. Make a longer word from someone’s whole word plus tiles from the middle. It’s yours now. / Just type the new word; the game works out what you’re stealing. (animated: Sahana's RAIN + G → your GRAIN, gathering then sliding like the real steal animation)
+4. A steal has to change the word, not just add an ending. (still: RAINS ✗ just a plural, RAINED ✗ just a tense, GRAIN ✓ a new word; "The host can turn these limits off.")
+5. Each word scores its length minus 2. / Steal long words, and keep yours from getting stolen. (still: CAT 1, RAIN 2, GRAIN 3) Last button "Let’s play".
+Vaibhav dropped a sixth card about the end countdown and pause/undo/accept. Animations are frame timelines (`DEMOS`, `timeline`) on a fixed 460×200 stage scaled to fit; with reduced motion each shows its last frame. Opening it mid-game doesn't pause ("The game keeps going."), and while it's open the game's keys (Space, typing, Enter) are ignored; arrows step, Esc closes.
+
 Sound: every flipped tile plays a short bell "ding" (`ding()` in `public/app.js`, made with Web Audio, no sound file). It only plays after the person has clicked or pressed a key on the page, because browsers require that. A speaker button in the game header turns sound off or on for that browser (`sg:sound` in localStorage).
 
 Game header (right side): sound toggle, pause/resume as pause and play icons (players only), a restart icon (host), then Back to lobby (host) or Leave. The game code isn't shown during the game (Vaibhav removed it); it's in the lobby.
@@ -151,6 +159,7 @@ Every change gets tests for what it adds or fixes, and nothing ships unless `npm
   - the end-of-game countdown (`endtimer`)
   - each bot's level shown next to its name in the player cards (`bots`)
   - word history: a watcher during play, a player while paused and after the game (`history`)
+  - how to play: the home link and the in-game "?", stepping through the cards, keys kept out of the game (`howto`)
   Every browser test also fails on any page error.
 - `npm run check` runs both. GitHub runs it on every push (`.github/workflows/test.yml`).
 - `npm run deploy` (`scripts/deploy.sh`) is the way to ship. It refuses if anything is uncommitted, runs `npm run check`, then pushes, redeploys on Railway, waits for SUCCESS and checks `/healthz`.

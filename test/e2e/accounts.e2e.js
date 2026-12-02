@@ -29,7 +29,6 @@ test('sign in, pick a username, start a public game; a guest finds it, joins, an
     await host.type('#username-input', 'Vaibhav');
     await click(host, 'Save username');
     await waitText(host, '#home-h', 'Hi, Vaibhav');
-    assert.deepEqual(await text(host, '.account .stats'), ['Your stats start with your first game.']);
     await host.waitForSelector('.open-games');
     await shot(host, 'home');
     // a public game
@@ -75,7 +74,7 @@ test('sign in, pick a username, start a public game; a guest finds it, joins, an
 
     // signing out goes back to the sign-in screen
     await click(host, 'Leave');
-    await host.waitForSelector('.account');
+    await host.waitForSelector('.signed-in');
     await click(host, 'Sign out');
     await host.waitForSelector('.btn.google');
     assert.deepEqual(env.errors(), []);

@@ -380,9 +380,6 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .og-empty p { margin: 0; font-weight: 800; }
 .og-empty .note { margin-top: 6px; font-weight: 600; }
 .note { margin: 0; font-size: 14px; color: var(--muted); }
-.account { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--bg); }
-.account p { margin: 0; font-size: 15px; }
-.account .stats { font-size: 13px; color: var(--muted); font-weight: 700; }
 .signin-hint { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .signin-hint .linkish { color: var(--ink); }
 .opt.disabled { opacity: .55; cursor: not-allowed; }

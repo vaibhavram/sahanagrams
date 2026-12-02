@@ -239,12 +239,7 @@ function HomeScreen({ name, setName, joinCode, setJoinCode, err, onCreate, onJoi
   const user = account.user;
   const main = html`<section class="card narrow" aria-labelledby="home-h">
     <h2 id="home-h">${user ? 'Hi, ' + user.username : 'Let’s play'}</h2>
-    ${user ? html`<div class="account">
-        <p class="stats">${user.stats.games
-          ? [plural(user.stats.games, 'game'), plural(user.stats.wins, 'win'), plural(user.stats.points, 'point'), user.stats.longest && 'longest word ' + user.stats.longest].filter(Boolean).join(' · ')
-          : 'Your stats start with your first game.'}</p>
-      </div>`
-    : html`<div class="field">
+    ${!user && html`<div class="field">
         <${NameField} name=${name} setName=${setName} autofocus />
         ${account.google && html`<p class="signin-hint">Playing as a guest. <button type="button" class="linkish" onClick=${onSignIn}>Sign in with Google</button> to keep your stats and start public games.</p>`}
       </div>`}
@@ -259,7 +254,6 @@ function HomeScreen({ name, setName, joinCode, setJoinCode, err, onCreate, onJoi
   if (fromLink) return main; // an invite link: just that game
   return html`<div class="home">${main}<${OpenGames} signedIn=${!!user} canSignIn=${account.google} onSignIn=${onSignIn} onPick=${onPick} /></div>`;
 }
-const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
 // first sign in: the username is the only name other players ever see
 function PickUsername({ suggest, onDone, onSignOut }) {

@@ -397,7 +397,6 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .note.center { text-align: center; margin-top: -8px; }
 .foot-links { margin: 0; display: flex; justify-content: center; gap: 10px; font-size: 14px; color: var(--muted); }
 .foot-links .linkish { color: var(--muted); }
-.account .who { font-size: 13px; color: var(--muted); }
 
 /* privacy and terms pages, and their links under the home cards */
 a.logo { text-decoration: none; color: inherit; }
@@ -409,5 +408,8 @@ a.logo { text-decoration: none; color: inherit; }
 .doc li { margin-bottom: 6px; }
 .doc .updated { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
 .doc-foot { margin-top: 24px !important; padding-top: 14px; border-top: 2px solid var(--line); font-size: 14px; color: var(--muted); }
-.legal { margin: -6px 0 0; text-align: center; font-size: 12px; color: var(--muted); }
-.legal a { color: var(--muted); }
+.page:not(.in-game) { display: flex; flex-direction: column; }
+.page:not(.in-game) > .wrap { width: 100%; }
+.site-foot { margin-top: auto; padding-top: 40px; text-align: center; font-size: 13px; color: var(--muted); }
+.site-foot a { color: var(--muted); }
+.signed-in { margin: -4px 0 0; text-align: center; font-size: 13px; color: var(--muted); }

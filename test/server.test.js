@@ -272,3 +272,24 @@ test('the game ends the set time after the last flip; pausing freezes the clock'
   assert.match(s.game.endNote, /Time’s up: 10 seconds after the last tile was flipped/);
   assert.equal(s.game.endsIn, null);
 });
+
+test('pages at the old address redirect to sahanagrams.com; the API and live updates there still work', async () => {
+  const { request } = await import('node:http');
+  const port = new URL(server.base).port;
+  const get = (path, method = 'GET') => new Promise((resolve, reject) => {
+    const r = request({ host: 'localhost', port, path, method, headers: { Host: 'sahanagrams.vaibhavramamoorthy.com' } }, (res) => { res.resume(); resolve(res); });
+    r.on('error', reject);
+    r.end();
+  });
+  for (const path of ['/', '/ABCD', '/privacy', '/app.js?x=1']) {
+    const res = await get(path);
+    assert.equal(res.statusCode, 301, path);
+    assert.equal(res.headers.location, 'https://sahanagrams.com' + path);
+  }
+  assert.equal((await get('/healthz')).statusCode, 200);
+  assert.notEqual((await get('/api/me', 'POST')).statusCode, 301);
+  // the new address itself (and localhost) is served as usual, with link previews pointing at it
+  const page = await (await fetch(server.base + '/WXYZ')).text();
+  assert.ok(page.includes('<meta property="og:url" content="https://sahanagrams.com/WXYZ">'), 'invite preview url');
+  assert.ok(page.includes('https://sahanagrams.com/og.jpg'));
+});

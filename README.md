@@ -2,7 +2,7 @@
 
 A Bananagrams variant for friends. Players take turns flipping tiles into the middle. Anyone can call a word made from those tiles at any time, or steal a whole word off the table by adding at least one tile from the middle. The game ends when the bag is empty and nobody can make a word.
 
-Live at **sahanagrams.vaibhavramamoorthy.com**. Start a game, then send friends the 4-letter code or the invite link (`/ABCD`).
+Live at **sahanagrams.com**. Start a game, then send friends the 4-letter code or the invite link (`/ABCD`).
 
 ## How it works
 

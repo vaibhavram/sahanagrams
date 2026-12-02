@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/.."
 [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null
-SITE=https://sahanagrams.vaibhavramamoorthy.com
+SITE=https://sahanagrams.com
 
 if [ -n "$(git status --porcelain)" ]; then
   echo "There are uncommitted changes. Commit them first, so what's tested is what ships."

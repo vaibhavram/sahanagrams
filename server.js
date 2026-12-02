@@ -33,7 +33,12 @@ const GOOGLE = {
   authUrl: process.env.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth',
   tokenUrl: process.env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
 };
-const ADMIN_KEY = process.env.ADMIN_KEY || ''; // GET /admin/report?key=… (off unless set)
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
+// The site's address (Vaibhav moved it from the subdomain, 2026-12-01). Pages asked for at the old
+// address redirect here, so old invite links keep working. The API and live updates aren't redirected,
+// so a game already open on the old address carries on until it's reloaded.
+const SITE = 'https://sahanagrams.com';
+const OLD_HOSTS = new Set(['sahanagrams.vaibhavramamoorthy.com']); // GET /admin/report?key=… (off unless set)
 // telemetry never gets in the way of a game
 function track(type, info) { try { store.track(type, info); } catch (e) { console.error('track failed', e.message); } }
 
@@ -782,7 +787,7 @@ async function serveInvite(req, res, code) {
   if (!v || v.from !== index.etag) {
     const html = index.body.toString('utf8')
       .replace('<meta property="og:title" content="Sahanagrams">', `<meta property="og:title" content="Join my Sahanagrams game · ${code}">`)
-      .replace('<meta property="og:url" content="https://sahanagrams.vaibhavramamoorthy.com/">', `<meta property="og:url" content="https://sahanagrams.vaibhavramamoorthy.com/${code}">`);
+      .replace(`<meta property="og:url" content="${SITE}/">`, `<meta property="og:url" content="${SITE}/${code}">`);
     const body = Buffer.from(html);
     v = { from: index.etag, page: { type: index.type, body, gz: zlib.gzipSync(body, { level: 9 }), etag: etagOf(body) } };
     invitePages.set(code, v);
@@ -839,6 +844,10 @@ async function googleDone(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
+  if (OLD_HOSTS.has(String(req.headers.host || '').toLowerCase()) && req.method === 'GET' && !/^\/(api\/|events$|healthz$)/.test(p)) {
+    res.writeHead(301, { Location: SITE + req.url });
+    return res.end();
+  }
   try {
     if (p === '/events') {
       const { room, me } = auth({ code: url.searchParams.get('code'), token: url.searchParams.get('token') });

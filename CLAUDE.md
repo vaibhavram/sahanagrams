@@ -160,7 +160,10 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
   - Joining with an offline player's name takes that seat back.
   - An offline flipper is skipped after 8 s.
   - At most 5 players (Vaibhav, 2026-11-29; was 8). Anyone joining a full room watches.
-- Hosting: GitHub `vaibhavram/sahanagrams` → Railway (deploys from `main`, with a volume for state) → `sahanagrams.vaibhavramamoorthy.com`. Vaibhav bought `sahanagrams.com` (2026-12-01); its DNS is being set up.
+- Hosting: GitHub `vaibhavram/sahanagrams` → Railway (deploys from `main`, with a volume for state) → `https://sahanagrams.com` (since 2026-12-01).
+  - The domain is registered at Wix, but its DNS is on Cloudflare (nameservers `ajay`/`eloise.ns.cloudflare.com`), because Wix can't put a CNAME on the bare domain, which Railway needs. Cloudflare records: CNAME `@` → Railway's target (DNS only, grey cloud: Railway issues the certificate), TXT `_railway-verify`, and `www` → `sahanagrams.com` proxied, with a Cloudflare redirect rule www → root.
+  - The Railway plan allows two custom domains per service: `sahanagrams.com` and the old `sahanagrams.vaibhavramamoorthy.com` (still a CNAME on Wix DNS). The server 301-redirects pages at the old address to `SITE` (`OLD_HOSTS` in server.js), except `/api/`, `/events` and `/healthz`, so games already open there keep going. Sign-ins don't carry over between the two domains.
+  - Link previews (`og:url`, `og:image`, invite titles) use sahanagrams.com.
 - Local tools on Vaibhav's Mac (macOS 12):
   - Node comes from nvm.
   - `gh` is at `~/.local/bin/gh`, because Homebrew can't build it here.

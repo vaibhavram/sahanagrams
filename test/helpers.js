@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// A fresh server on a random port with an empty state folder. Returns { base, stop }.
+// A fresh server on a random port with an empty state folder. Returns { base, dir (its state folder), stop }.
 // If the port is taken (the server exits), it tries another; it waits up to 20 s for a busy machine.
 // env: extra environment, e.g. googleEnv(fake) or CREATE_LIMIT.
 export async function startServer(env = {}) {
@@ -21,7 +21,7 @@ export async function startServer(env = {}) {
     proc.on('exit', () => { exited = true; });
     const base = `http://localhost:${port}`;
     for (let i = 0; i < 200 && !exited; i++) {
-      try { if ((await fetch(base + '/healthz')).ok) return { base, stop: () => proc.kill() }; } catch {}
+      try { if ((await fetch(base + '/healthz')).ok) return { base, dir, stop: () => proc.kill() }; } catch {}
       await new Promise((r) => setTimeout(r, 100));
     }
     proc.kill();

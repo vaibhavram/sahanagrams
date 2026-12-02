@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import * as R from './lib/rules.js';
-import { openStore } from './lib/store.js';
+import { openStore, lineupOf } from './lib/store.js';
 import { badName, usernameProblem } from './lib/names.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -41,6 +41,7 @@ const SITE = 'https://sahanagrams.com';
 const OLD_HOSTS = new Set(['sahanagrams.vaibhavramamoorthy.com']); // GET /admin/report?key=… (off unless set)
 // telemetry never gets in the way of a game
 function track(type, info) { try { store.track(type, info); } catch (e) { console.error('track failed', e.message); } }
+const newGameId = () => 'g' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex'); // unique, sorts by time
 
 // At most `max` calls per key (an IP) per window.
 function limiter(max, windowMs) {
@@ -86,6 +87,7 @@ for (const r of rooms.values()) {
   R.upgradeGame(r.game);
   r.watchers ||= [];
   r.kicked ||= [];
+  if (r.game && !r.game.id) r.game.id = newGameId(); // games saved before game ids existed
   if (r.game && r.game.over) r.game.recorded = true; // finished before results were recorded
   r.settings.endAfter ||= R.DEFAULT_SETTINGS.endAfter; // rooms saved before the setting existed
   for (const p of r.players) p.offSince = Date.now(); // nobody is connected yet
@@ -250,7 +252,6 @@ function nextFlipper(room, fromId) {
 function doFlip(room, byId) {
   const g = room.game;
   R.flip(g);
-  g.lastFlipAt = Date.now();
   if (!g.bag.length) g.endAt = Date.now() + endMs(room); // the last tile: the end clock starts
   g.flipper = nextFlipper(room, byId);
   R.noteChances(dict, room.settings, g, room.players);
@@ -277,46 +278,91 @@ function startGame(room) {
   if (room.players.length < 2) fail('You need at least one friend (or a bot) to start.');
   for (const p of room.players) p.words = [];
   room.game = R.newGame(room.settings);
-  room.game.flipper = room.players.some((p) => p.id === room.hostId) ? room.hostId : room.players[0].id;
-  room.game.startedAt = Date.now();
+  const g = room.game;
+  g.flipper = room.players.some((p) => p.id === room.hostId) ? room.hostId : room.players[0].id;
+  g.startedAt = Date.now();
+  g.id = newGameId();
+  const bots = room.players.filter((p) => p.bot).length;
+  g.lineup = lineupOf(room.players.length - bots, bots);
   room.phase = 'game';
-  const bots = room.players.filter((p) => p.bot);
-  track('game_start', { code: room.code, humans: room.players.length - bots.length, bots: bots.map((p) => p.strength || 'normal'), public: !!room.public });
+  try { store.gameStarted(gameRow(room)); } catch (e) { console.error('dim_games failed', e.message); }
+  gameEvent(room, 'game_start', { userid: uidOfPid(room, room.hostId) });
 }
 
-// a game left unfinished (restart, or back to the lobby): counted, but no results
+// ───────────────────────── game data (lib/store.js): dim_game_events, dim_games, dim_game_players, dim_users
+const uidOfPid = (room, pid) => { const p = people(room).find((x) => x.id === pid); return (p && !p.bot && p.userId) || null; };
+// one row of dim_game_events; logging never gets in the way of a game
+function gameEvent(room, name, f = {}) {
+  const g = room.game;
+  if (!g || !g.id) return;
+  try { store.gameEvent({ gameid: g.id, code: room.code, name, ...f }); } catch (e) { console.error('game event failed', e.message); }
+}
+// a word played or turned down. who: the player; stolen: [{ pid, text }], the words it takes
+function wordEvent(room, name, who, word, stolen) {
+  gameEvent(room, name, {
+    userid: (who && !who.bot && who.userId) || null, isBot: !!(who && who.bot), word,
+    source: stolen.length ? 'steal' : 'center_pool',
+    sourceWords: stolen.length ? stolen.map((x) => x.text) : null,
+    sourceOwners: stolen.length ? stolen.map((x) => uidOfPid(room, x.pid)) : null,
+  });
+}
+// the dim_games columns known from the start
+function gameRow(room) {
+  const g = room.game, ps = room.players, st = room.settings;
+  const bots = ps.filter((p) => p.bot).length;
+  return {
+    gameid: g.id, room_code: room.code, started_at: g.startedAt || null, lineup: g.lineup || lineupOf(ps.length - bots, bots),
+    is_public: room.public ? 1 : 0, host_userid: uidOfPid(room, room.hostId),
+    word_list: st.wordList, min_word_length: st.minLen, block_plurals_tenses: st.blockInfl ? 1 : 0, block_related_forms: st.blockRelated ? 1 : 0,
+    bag: st.bag, auto_flip_s: st.autoFlip, end_after_s: st.endAfter,
+    num_players: ps.length, num_signed_in: ps.filter((p) => !p.bot && p.userId).length, num_guests: ps.filter((p) => !p.bot && !p.userId).length, num_bots: bots,
+  };
+}
+
+// a game left unfinished (restart, back to the lobby, or everyone gone): dim_games says so; no results
 function abandoned(room) {
   const g = room.game;
-  if (g && !g.over) track('game_abandon', { code: room.code, ms: g.startedAt ? Date.now() - g.startedAt : null, flipped: g.total - g.bag.length });
+  if (!g || g.over || !g.id || g.abandoned) return;
+  g.abandoned = true;
+  try { store.gameAbandoned({ ...gameRow(room), ended_at: Date.now() }); } catch (e) { console.error('dim_games failed', e.message); }
+  gameEvent(room, 'game_end');
 }
 
-// A game just ended: one telemetry event, and each signed-in player's result for their stats.
+// A game just ended: dim_games, one dim_game_players row per seat, the signed-in players' dim_users
+// stats, and the game_end event. Words count net of undos; a best steal must take someone else's word.
 function gameOver(room) {
   const g = room.game;
+  if (!g.id) return;
   const ps = room.players;
   const pts = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
-  const origins = Object.values(g.origins || {});
-  const made = (p) => origins.filter((o) => o.pid === p.id);
-  const bots = ps.filter((p) => p.bot).map((p) => p.strength || 'normal');
-  const how = g.endHow || 'no-words';
-  track('game_end', { code: room.code, how, ms: g.startedAt ? Date.now() - g.startedAt : null, humans: ps.length - bots.length, bots,
-    words: origins.length, scores: ps.map(pts), public: !!room.public });
-  const signed = ps.filter((p) => p.userId && !p.bot);
-  if (!signed.length) return;
+  const undone = new Set(g.undone || []);
+  const made = Object.entries(g.origins || {}).filter(([wid]) => !undone.has(wid)).map(([, o]) => o);
+  const longestOf = (words) => words.reduce((best, w) => (w.text.length > best.length ? w.text : best), '') || null;
+  const seats = ps.map((p, i) => {
+    const mine = made.filter((o) => o.pid === p.id);
+    let best = null;
+    for (const o of mine) {
+      if (!o.from.some((f) => f.pid !== p.id)) continue; // extending your own word isn't a steal
+      const sw = R.swing(p.id, o.word.length - 2, o.from);
+      if (!best || sw > best.sw) best = { o, sw };
+    }
+    return {
+      seat: i + 1, userid: (!p.bot && p.userId) || null, is_bot: p.bot ? 1 : 0, bot_level: p.bot ? p.strength || 'normal' : null,
+      place: 1 + ps.filter((o) => pts(o) > pts(p)).length, score: pts(p), words_played: mine.length, longest_word: longestOf(p.words),
+      left_early: p.left ? 1 : 0,
+      best_steal_from: best ? JSON.stringify(best.o.from.map((f) => f.text)) : null, best_steal_word: best ? best.o.word : null, best_steal_swing: best ? best.sw : null,
+    };
+  });
+  const firsts = seats.filter((x) => x.place === 1);
+  const tie = firsts.length > 1;
   try {
-    store.recordGame(
-      { code: room.code, startedAt: g.startedAt || null, endedAt: Date.now(), how, public: room.public, humans: ps.length - bots.length, bots, settings: room.settings },
-      signed.map((p) => ({
-        userId: p.userId,
-        place: 1 + ps.filter((o) => pts(o) > pts(p)).length, // ties share a place
-        players: ps.length,
-        score: pts(p),
-        words: made(p).length,
-        steals: made(p).filter((o) => o.from.some((f) => f.pid !== p.id)).length,
-        longest: p.words.reduce((best, w) => (w.text.length > best.length ? w.text : best), '') || null,
-      })),
-    );
+    store.gameFinished({
+      ...gameRow(room), ended_at: Date.now(), end_reason: g.endHow === 'timer' || g.endHow === 'manual' ? g.endHow : 'no_words',
+      winner_userid: tie ? null : firsts[0] ? firsts[0].userid : null, is_tie: tie ? 1 : 0,
+      words_played: made.length, longest_word: longestOf(ps.flatMap((p) => p.words)),
+    }, seats);
   } catch (e) { console.error('recording the game failed', e); }
+  gameEvent(room, 'game_end', { userid: g.endHow === 'manual' ? g.endedBy || null : null });
 }
 
 // The name someone plays under: a signed-in person's username, or the guest name they typed,
@@ -334,11 +380,12 @@ const isKicked = (room, ctx, name) => room.kicked.some((k) => (uidOf(ctx) ? k.us
 const VIA = new Set(['code', 'link', 'public']);
 
 // someone leaves (or is removed): watchers and lobby players go; in a game their words stay on the table
-function removePerson(room, me, watching) {
+function removePerson(room, me, watching, kicked = false) {
+  if (!watching && room.phase === 'game' && room.game && !room.game.over) gameEvent(room, kicked ? 'player_kicked' : 'player_leave', { userid: me.userId || null });
   if (watching) room.watchers = room.watchers.filter((w) => w !== me);
   else if (room.phase === 'lobby') room.players = room.players.filter((p) => p !== me);
   else me.left = true;
-  if (!humans(room).length && !room.watchers.length) { rooms.delete(room.code); persist(); }
+  if (!humans(room).length && !room.watchers.length) { abandoned(room); rooms.delete(room.code); persist(); }
   else {
     hostGone(room);
     if (room.game && room.game.flipper === me.id) room.game.flipper = nextFlipper(room, me.id);
@@ -379,6 +426,7 @@ const ACTIONS = {
       if (same.bot) fail('There’s a bot called ' + same.name + ' in this game. Try another name.');
       if (same.userId !== (uid || undefined) && (same.userId || uid)) fail('Someone called ' + same.name + ' is already in this game. Try another name.');
       if (!uid && online(room, same.id) && !same.left) fail('Someone called ' + same.name + ' is already in this game. Try another name.');
+      if (room.phase === 'game' && room.game && !room.game.over && room.players.includes(same)) gameEvent(room, 'player_rejoin', { userid: same.userId || null });
       same.token = token();
       same.left = false;
       same.name = name;
@@ -390,6 +438,7 @@ const ACTIONS = {
     if (b.watch || room.phase !== 'lobby' || active(room).length >= MAX_PLAYERS) {
       const w = { id: pidGen(), token: token(), name, next: false, userId: uid || undefined };
       room.watchers.push(w);
+      if (room.phase === 'game' && room.game && !room.game.over) gameEvent(room, 'watcher_join', { userid: w.userId || null });
       changed(room);
       return { code, token: w.token, watching: true };
     }
@@ -409,8 +458,8 @@ const ACTIONS = {
     if (them === me) fail('You can’t remove yourself. Leave instead.');
     room.kicked = [...room.kicked, { token: them.token, userId: them.userId || null, name: them.name.toLowerCase() }].slice(-50);
     them.token = token(); // their browser's token stops working
-    track('kick', { code: room.code, phase: room.phase });
-    removePerson(room, them, isWatcher(room, them.id));
+    if (room.phase !== 'game') track('kick', { code: room.code, phase: room.phase });
+    removePerson(room, them, isWatcher(room, them.id), true);
   },
 
   // switch between playing and watching. In the lobby it happens now; during a game a watcher
@@ -520,7 +569,7 @@ const ACTIONS = {
         try { ok = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected, { anyWord: true }); } catch {}
         if (ok) {
           R.noteRejected(room.game, me.id, me.name, ok);
-          track('reject', { code: room.code, uid: me.userId || null, word: ok.word });
+          wordEvent(room, 'word_rejected', me, ok.word, ok.chosen.map((c) => ({ pid: c.pid, text: c.w.text })));
           changed(room);
           fail(e.message + ' If everyone agrees it’s a word, pause and accept it.');
         }
@@ -528,8 +577,7 @@ const ACTIONS = {
       fail(e.message);
     }
     const out = R.commit(room.game, room.players, me.id, res);
-    const g = room.game;
-    track('claim', { code: room.code, uid: me.userId || null, word: res.word, steal: res.chosen.length > 0, ms: g.lastFlipAt ? Date.now() - g.lastFlipAt : null });
+    wordEvent(room, 'word_played', me, res.word, res.chosen.map((c) => ({ pid: c.pid, text: c.w.text })));
     R.endCheck(dict, room.settings, room.game, room.players);
     changed(room);
     return out;
@@ -552,7 +600,8 @@ const ACTIONS = {
     const entry = room.game.log.find((e) => e.id === String(b.id || ''));
     try { R.undoClaim(room.game, room.players, String(b.id || ''), me.name); }
     catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
-    track('undo', { code: room.code, uid: me.userId || null, word: entry && entry.word });
+    (room.game.undone || (room.game.undone = [])).push(entry.wid); // undone words don't count in the game's results
+    gameEvent(room, 'word_undo', { userid: me.userId || null, word: entry.word, wordOwner: uidOfPid(room, entry.pid) });
     changed(room);
   },
 
@@ -563,7 +612,8 @@ const ACTIONS = {
     const entry = room.game.log.find((e) => e.id === String(b.id || ''));
     try { R.acceptWord(room.game, room.players, String(b.id || ''), me.name); }
     catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
-    track('accept', { code: room.code, uid: me.userId || null, word: entry && entry.word });
+    gameEvent(room, 'word_approve', { userid: me.userId || null, word: entry.word, wordOwner: uidOfPid(room, entry.pid) });
+    wordEvent(room, 'word_played', room.players.find((p) => p.id === entry.pid), entry.word, entry.stolen.map((x) => ({ pid: x.pid, text: x.text })));
     changed(room);
   },
 
@@ -589,6 +639,7 @@ const ACTIONS = {
     if (g.bag.length) fail('There are still tiles in the bag.');
     g.over = true;
     g.endHow = 'manual';
+    g.endedBy = me.userId || null;
     g.endNote = '';
     g.log.unshift({ id: 'e' + g.nextWord, t: 'end', pid: me.id, name: me.name });
     changed(room);
@@ -608,7 +659,7 @@ const ACTIONS = {
 
   leave(b) {
     const { room, me, watching } = auth(b);
-    track('leave', { code: room.code, uid: me.userId || null, phase: room.phase, watching, over: !!(room.game && room.game.over) });
+    if (room.phase !== 'game') track('leave', { code: room.code, uid: me.userId || null, watching });
     removePerson(room, me, watching); // mid-game, their words stay on the table and can still be stolen
   },
 
@@ -656,7 +707,7 @@ const ACTIONS = {
 };
 
 // ───────────────────────── bots (ported from the prototype): flip on their turn, call everyday words and steals
-const BOT_FLIP_MS = 2200;
+const BOT_FLIP_MS = Number(process.env.BOT_FLIP_MS) || 2200; // tests shorten it
 // Each bot's level (easy/normal/hard, set per bot in the lobby) is a profile in lib/rules.js: what it can
 // make, its chance of ever noticing each word, and how long it takes to call one it noticed.
 // What each bot has noticed lives in memory only (a restart gives them fresh eyes).
@@ -686,6 +737,7 @@ function botTurn(room, now) {
   if (!ready.length) return false;
   const { bot, mem, move } = ready[Math.floor(Math.random() * ready.length)]; // two bots ready at once: either may win
   R.commit(g, room.players, bot.id, move);
+  wordEvent(room, 'word_played', bot, move.word, move.chosen.map((c) => ({ pid: c.pid, text: c.w.text })));
   R.botRest(mem, R.BOT_PROFILES[bot.strength] || R.BOT_PROFILES.normal, clock);
   R.endCheck(dict, room.settings, g, room.players);
   return true;
@@ -695,7 +747,7 @@ function botTurn(room, now) {
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
-    if (now - room.touched > ROOM_TTL && !connected(room)) { rooms.delete(room.code); persist(); continue; }
+    if (now - room.touched > ROOM_TTL && !connected(room)) { abandoned(room); rooms.delete(room.code); persist(); continue; }
     const g = room.game;
     if (room.phase !== 'game' || !g || g.over || g.paused) continue;
     if (botTurn(room, now)) { changed(room); continue; }
@@ -718,7 +770,7 @@ setInterval(() => {
       if (next !== g.flipper) { g.flipper = next; g.lastAction = now; changed(room); }
     }
   }
-}, 500);
+}, Number(process.env.CLOCK_MS) || 500); // tests speed it up
 
 // keeps proxies from closing quiet streams
 setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 25000);

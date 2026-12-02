@@ -31,7 +31,8 @@ test('signing in, then picking a username: the only name anyone sees', async () 
   assert.equal((await me('username', { username: 'Vaibhav' })).status, 200);
   r = await me('me', {});
   assert.equal(r.user.username, 'Vaibhav');
-  assert.deepEqual(r.user.stats, { games: 0, wins: 0, points: 0, words: 0, steals: 0, longest: null });
+  assert.equal(r.user.stats.overall.games, 0);
+  assert.equal(r.user.stats.best_steal, null);
   // signing in again later finds the same account
   const again = as(await signIn(server.base, fake, 'g-first'));
   assert.equal((await again('me', {})).user.username, 'Vaibhav');
@@ -155,15 +156,17 @@ test('finished games count toward each signed-in player’s stats; the report su
   assert.equal((await a('end', { code: c.code, token: c.token })).status, 200);
   for (const who of [a, b]) {
     const st = (await who('me', {})).user.stats;
-    assert.equal(st.games, 1);
-    assert.equal(st.wins, 1); // nobody scored: a tie for first
+    assert.equal(st.overall.games, 1);
+    assert.equal(st.humans.games, 1); // two people, no bots
+    assert.equal(st.overall.wins, 1); // nobody scored: a tie for first
   }
   // the report: off without the key
   assert.equal((await fetch(server.base + '/admin/report')).status, 404);
   assert.equal((await fetch(server.base + '/admin/report?key=wrong')).status, 404);
   const rep = await (await fetch(server.base + '/admin/report?key=k3y')).json();
-  for (const t of ['signin', 'signup', 'room_create', 'room_join', 'game_start', 'game_end', 'kick']) assert.ok(rep.counts[t] > 0, t + ' ' + JSON.stringify(rep.counts));
-  assert.deepEqual(rep.endedBy.find((x) => x.how === 'manual').n >= 1, true);
+  for (const t of ['signin', 'signup', 'room_create', 'room_join', 'kick']) assert.ok(rep.appEvents[t] > 0, t + ' ' + JSON.stringify(rep.appEvents));
+  for (const t of ['game_start', 'game_end']) assert.ok(rep.gameEvents[t] > 0, t + ' ' + JSON.stringify(rep.gameEvents));
+  assert.ok(rep.endedBy.find((x) => x.how === 'manual').n >= 1);
   assert.ok(rep.users >= 6);
   // browser errors are recorded too
   await guest('clientError', { msg: 'boom', src: '/app.js', line: 3 });

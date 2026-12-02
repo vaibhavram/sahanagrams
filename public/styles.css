@@ -413,3 +413,6 @@ a.logo { text-decoration: none; color: inherit; }
 .site-foot { margin-top: auto; padding-top: 40px; text-align: center; font-size: 13px; color: var(--muted); }
 .site-foot a { color: var(--muted); }
 .signed-in { margin: -4px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.og-code .l { width: 26px; height: 29px; font-size: 17px; }
+.og-actions { flex: none; width: 112px; display: flex; flex-direction: column; gap: 6px; }
+.og-actions .btn.sm { min-height: 40px; }

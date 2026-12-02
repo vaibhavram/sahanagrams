@@ -46,7 +46,9 @@ test('sign in, pick a username, start a public game; a guest finds it, joins, an
     await g.waitForSelector('.btn.google');
     await click(g, 'Continue as guest');
     await g.waitForSelector('.open-games');
-    await waitText(g, '.og-title', 'Vaibhav’s game', 8000);
+    const code = await host.$eval('.code-tiles', (e) => e.getAttribute('aria-label'));
+    await g.waitForSelector(`.og-code[aria-label="Game ${code}"]`, { timeout: 8000 }); // listed by its code
+    assert.deepEqual(await text(g, '.og-actions button'), ['Join', 'Spectate']);
     await shot(g, 'guest-home');
     // guests can't make public games
     await g.type('#name-input', 'Sahana');
@@ -54,8 +56,8 @@ test('sign in, pick a username, start a public game; a guest finds it, joins, an
     await g.waitForSelector('#create-h');
     assert.equal(await g.evaluate(() => [...document.querySelectorAll('.opt')].find((l) => /^Public/.test(l.textContent.trim())).querySelector('input').disabled), true);
     await click(g, 'Back');
-    await g.waitForSelector('.og .btn');
-    await g.click('.og .btn');
+    await g.waitForSelector('.og-actions .btn');
+    await g.click('.og-actions .btn');
     await g.waitForSelector('.lobby-code');
     await waitText(host, '.people li', 'Sahana');
     // remembered: a guest who comes back skips the sign-in screen

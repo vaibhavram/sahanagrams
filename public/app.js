@@ -300,12 +300,14 @@ function OpenGames({ signedIn, canSignIn, onSignIn, onPick }) {
     ${list === null ? html`<p class="note">Looking for games…</p>`
     : list.length ? html`<ul class="og-list">${list.map((r) => html`<li key=${r.code} class="og">
         <div class="og-main">
-          <p class="og-title"><b>${r.host}’s game</b><span class=${'tag' + (r.open ? '' : ' dim')}>${r.phase === 'lobby' ? (r.open ? 'Waiting' : 'Full') : 'Playing'}</span></p>
+          <p class="og-title"><span class="og-code" aria-label=${'Game ' + r.code}>${tilesOf(r.code)}</span><span class=${'tag' + (r.open ? '' : ' dim')}>${r.phase === 'lobby' ? (r.open ? 'Waiting' : 'Full') : 'Playing'}</span></p>
           <p class="og-sub">${r.players.length}/${r.seats} players${r.watchers ? ' · ' + r.watchers + ' watching' : ''} · ${brief(r)}</p>
           <p class="og-names">${r.players.join(', ')}</p>
         </div>
-        ${r.open ? html`<button type="button" class="btn sm primary" onClick=${() => onPick(r.code, false)}>Join</button>`
-                 : html`<button type="button" class="btn sm" onClick=${() => onPick(r.code, true)}>Watch</button>`}
+        <div class="og-actions">
+          <button type="button" class="btn sm primary" onClick=${() => onPick(r.code, false)}>Join</button>
+          <button type="button" class="spectate" onClick=${() => onPick(r.code, true)}>Spectate</button>
+        </div>
       </li>`)}</ul>`
     : html`<div class="og-empty">
         <p>No open games right now.</p>

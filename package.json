@@ -12,6 +12,7 @@
     "check": "npm test && npm run test:e2e",
     "deploy": "bash scripts/deploy.sh",
     "botsim": "node scripts/botsim.js",
+    "calibrate-bots": "node scripts/calibrate-bots.js",
     "dev:signin": "node scripts/dev-google.js"
   },
   "engines": {

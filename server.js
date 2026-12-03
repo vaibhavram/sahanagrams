@@ -777,6 +777,9 @@ const ACTIONS = {
   },
 };
 
+// a bot's settings: its skill (0 to 1, for matchmaking later) if it has one, else its level (easy/normal/hard)
+const botProfileOf = (bot) => R.botProfile(typeof bot.skill === 'number' ? bot.skill : bot.strength || 'normal');
+
 // ───────────────────────── bots (ported from the prototype): flip on their turn, call everyday words and steals
 const BOT_FLIP_MS = Number(process.env.BOT_FLIP_MS) || 2200; // tests shorten it
 // Each bot's level (easy/normal/hard, set per bot in the lobby) is a profile in lib/rules.js: what it can
@@ -802,14 +805,14 @@ function botTurn(room, now) {
   for (const bot of bots) {
     let mem = botMemory.get(bot);
     if (!mem || mem.seed !== g.seed) botMemory.set(bot, (mem = { seed: g.seed, seen: new Map() }));
-    const pick = R.botStep(mem, moves, R.BOT_PROFILES[bot.strength] || R.BOT_PROFILES.normal, clock);
+    const pick = R.botStep(mem, moves, botProfileOf(bot), clock);
     if (pick) ready.push({ bot, mem, move: pick.move });
   }
   if (!ready.length) return false;
   const { bot, mem, move } = ready[Math.floor(Math.random() * ready.length)]; // two bots ready at once: either may win
   R.commit(g, room.players, bot.id, move);
   wordEvent(room, 'word_played', bot, move.word, move.chosen.map((c) => ({ pid: c.pid, text: c.w.text })));
-  R.botRest(mem, R.BOT_PROFILES[bot.strength] || R.BOT_PROFILES.normal, clock);
+  R.botRest(mem, botProfileOf(bot), clock);
   R.endCheck(dict, room.settings, g, room.players);
   return true;
 }

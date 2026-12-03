@@ -30,6 +30,13 @@ const APP_VERSION = process.env.APP_VERSION || (() => { // (APP_VERSION: tests p
 const MAX_PLAYERS = 6; // seats; anyone past that watches
 const ROOM_TTL = 12 * 3600e3;    // rooms nobody has touched for this long are dropped
 const AWAY_PASS = 8000;          // an offline flipper loses the turn after this long
+// Rated bot accounts in rooms (Vaibhav, 2026-12-03; see "bot accounts in rooms" below). Tests shorten these.
+const FILL_MS = Number(process.env.FILL_MS) || 20000;        // a public lobby alone this long gets 2 bots…
+const FILL_JITTER = FILL_MS / 2;                             // …each at a random time after that
+const HOUSE_GRACE = Number(process.env.HOUSE_GRACE_MS) || 12000; // house games go once nobody's looked at the home screen for this long
+const HOUSE_START_MS = Number(process.env.HOUSE_START_MS) || 5000; // a house game starts this long after a person joins
+const HOUSE_TARGETS = [800, 1200, 1600];                     // the house games' bot ratings, spread across the range
+const ORPHAN_MS = 5 * 60e3;                                  // a room with bot accounts and no person here this long is dropped
 fs.mkdirSync(STATE_DIR, { recursive: true });
 
 // ───────────────────────── accounts, stats and telemetry (lib/store.js)
@@ -187,9 +194,11 @@ function snapshot(room, forWatchers = false) {
     code: room.code,
     hostId: room.hostId,
     public: !!room.public,
+    auto: !!room.auto,
+    startsIn: room.startAt ? Math.max(0, room.startAt - Date.now()) : null,
     phase: room.phase,
     settings: room.settings,
-    players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, strength: p.bot ? p.strength || 'normal' : undefined, online: !!p.bot || on.has(p.id) })),
+    players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, acct: !!p.acct, strength: p.bot && !p.acct ? p.strength || 'normal' : undefined, online: !!p.bot || on.has(p.id) })),
     watchers: room.watchers.map((w) => ({ id: w.id, name: w.name, next: !!w.next, online: on.has(w.id) })),
     game: g && {
       bagLeft: g.bag.length, // never the letters
@@ -303,6 +312,7 @@ function doFlip(room, byId) {
 }
 
 function hostGone(room) {
+  if (room.auto) return; // a house game has no host until it starts
   if (room.players.some((p) => p.id === room.hostId && !p.left) || room.watchers.some((w) => w.id === room.hostId)) return;
   const next = humans(room)[0] || room.watchers[0];
   if (next) room.hostId = next.id;
@@ -558,6 +568,7 @@ const ACTIONS = {
     if (room.phase !== 'lobby') fail('Bots can only be changed in the lobby.');
     const bot = room.players.find((p) => p.bot && p.id === b.id);
     if (!bot) fail('That bot isn’t in this game.');
+    if (bot.acct) fail('That bot plays at its own level.');
     if (!Object.hasOwn(R.BOT_PROFILES, b.strength)) fail('Bots can be easy, normal or hard.');
     bot.strength = b.strength;
     changed(room);
@@ -756,19 +767,22 @@ const ACTIONS = {
   },
 
   publicRooms() {
+    homeSeen = Date.now();
+    houseGames();
     const list = [];
     for (const r of rooms.values()) {
-      if (!r.public || !online(r, r.hostId) || (r.game && r.game.over)) continue;
+      if (!r.public || (!r.auto && !online(r, r.hostId)) || (r.game && r.game.over)) continue;
       const ps = active(r);
       const host = people(r).find((p) => p.id === r.hostId);
       list.push({
         code: r.code, host: host ? host.name : '', phase: r.phase,
-        players: ps.map((p) => p.name), bots: ps.filter((p) => p.bot).length, seats: MAX_PLAYERS, watchers: r.watchers.length,
+        players: ps.map((p) => p.name), bots: ps.filter((p) => p.bot).length, botNames: ps.filter((p) => p.bot).map((p) => p.name),
+        seats: MAX_PLAYERS, watchers: r.watchers.length, house: !!r.auto,
         open: r.phase === 'lobby' && ps.length < MAX_PLAYERS,
         settings: { bag: r.settings.bag, autoFlip: r.settings.autoFlip },
       });
     }
-    list.sort((a, b) => b.open - a.open || b.players.length - a.players.length);
+    list.sort((a, b) => b.open - a.open || a.house - b.house || b.players.length - a.players.length); // people's games before house games
     return { rooms: list.slice(0, 30) };
   },
 
@@ -778,6 +792,76 @@ const ACTIONS = {
     track('client_error', { msg: String(b.msg || '').slice(0, 300), src: String(b.src || '').slice(0, 200), line: Number(b.line) || null });
   },
 };
+
+// ───────────────────────── bot accounts in rooms (Vaibhav, 2026-12-03). The rated bot accounts
+// (lib/botaccounts.js) join rooms as players { bot, acct, userId, skill, name: their username }; an account
+// is in one room at a time. Two ways in:
+//  1. Filling: a person's public lobby with nobody else in it for FILL_MS gets 2 bots near the host's
+//     rating, at random times after that (room.fill). Once per room; someone joining stops the rest.
+//  2. House games: when someone's on the home screen and no public lobby is open, 3 public lobbies of 2 bots
+//     each appear (ratings near HOUSE_TARGETS; room.auto, no host). A person joining starts the game
+//     HOUSE_START_MS later, with the first person as host from then on. Unjoined house games go once nobody
+//     has looked at the home screen for HOUSE_GRACE (its list is checked every 4 s).
+let homeSeen = Date.now(); // the last time anyone's home screen asked for the open games
+const acctsInUse = () => new Set([...rooms.values()].flatMap((r) => r.players.filter((p) => p.acct && !p.left).map((p) => p.userId)));
+// n free bot accounts near a rating: the closest few, picked at random so the same two don't always come
+function pickBots(target, n, used = acctsInUse()) {
+  const free = store.bots().filter((b) => !used.has(b.id)).sort((a, b) => Math.abs(a.rating - target) - Math.abs(b.rating - target));
+  const out = [];
+  while (out.length < n && free.length) out.push(free.splice(Math.floor(Math.random() * Math.min(3, free.length)), 1)[0]);
+  for (const b of out) used.add(b.id);
+  return out;
+}
+const acctPlayer = (b) => ({ id: pidGen(), token: token(), name: b.username, words: [], bot: true, acct: true, userId: b.id, skill: b.skill });
+
+function houseGames() {
+  const open = [...rooms.values()].some((r) => r.public && r.phase === 'lobby' && active(r).length < MAX_PLAYERS && (r.auto || online(r, r.hostId)));
+  if (open) return;
+  const used = acctsInUse();
+  for (const target of HOUSE_TARGETS) {
+    const bots = pickBots(target, 2, used);
+    if (bots.length < 2) break;
+    const code = makeCode();
+    rooms.set(code, { code, hostId: null, auto: true, settings: R.cleanSettings({}), public: true, phase: 'lobby',
+      players: bots.map(acctPlayer), watchers: [], kicked: [], game: null, touched: Date.now() });
+  }
+  persist();
+}
+
+// once a clock tick, for rooms in the lobby
+function lobbyTick(room, now) {
+  if (room.auto) {
+    const ppl = humans(room);
+    if (!ppl.length && !room.watchers.length && now - homeSeen > HOUSE_GRACE) { rooms.delete(room.code); persist(); return; }
+    if (!ppl.length) { if (room.startAt) { room.startAt = null; changed(room); } return; }
+    if (!room.startAt) { room.startAt = now + HOUSE_START_MS; changed(room); return; }
+    if (now >= room.startAt) {
+      room.auto = false; room.startAt = null; room.hostId = ppl[0].id;
+      try { startGame(room); } catch (e) { console.error('house game failed to start', e.message); }
+      changed(room);
+    }
+    return;
+  }
+  // filling a person's public lobby
+  const alone = room.public && active(room).length === 1 && online(room, room.hostId);
+  if (!room.fill) {
+    if (alone) room.fill = { due: [now + FILL_MS + Math.random() * FILL_JITTER] };
+    return;
+  }
+  const f = room.fill;
+  if (!f.due.length) return;
+  if (!room.public || humans(room).length > 1) { f.due = []; return; } // someone came, or it went private
+  if (now < f.due[0]) return;
+  f.due.shift();
+  if (active(room).length >= MAX_PLAYERS || !online(room, room.hostId)) return;
+  const host = room.players.find((p) => p.id === room.hostId);
+  const st = host && host.userId ? store.stats(host.userId) : null;
+  const [b] = pickBots((st && st.rating) || 1200, 1);
+  if (!b) return;
+  room.players.push(acctPlayer(b));
+  if (f.due.length === 0 && !f.second) { f.second = true; f.due.push(now + Math.random() * FILL_JITTER); }
+  changed(room);
+}
 
 // a bot's settings: its skill (0 to 1, for matchmaking later) if it has one, else its level (easy/normal/hard)
 const botProfileOf = (bot) => R.botProfile(typeof bot.skill === 'number' ? bot.skill : bot.strength || 'normal');
@@ -849,6 +933,13 @@ setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
     if (now - room.touched > ROOM_TTL && !connected(room)) { abandoned(room); rooms.delete(room.code); persist(); continue; }
+    // a room with bot accounts and nobody here for a while goes, so the bots are free for other games
+    if (room.players.some((p) => p.acct) && !room.auto) {
+      if (connected(room)) room.emptySince = null;
+      else if (!room.emptySince) room.emptySince = now;
+      else if (now - room.emptySince > ORPHAN_MS) { abandoned(room); rooms.delete(room.code); persist(); continue; }
+    }
+    if (room.phase === 'lobby') { lobbyTick(room, now); continue; }
     const g = room.game;
     if (room.phase !== 'game' || !g || g.over || g.paused) continue;
     if (botTurn(room, now)) { changed(room); continue; }

@@ -27,6 +27,7 @@ export const dict = () => dictCache || (dictCache = R.loadDict(path.join(ROOT, '
 
 // Starts a server and a browser. Call stop() when done. env: extra server environment.
 export async function setup(serverEnv = {}) {
+  serverEnv = { FILL_MS: '600000', ...serverEnv }; // no bots filling a lone public lobby mid-test unless a test asks
   let server = await startServer(serverEnv);
   const port = new URL(server.base).port, stateDir = server.dir;
   const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--no-sandbox'] });

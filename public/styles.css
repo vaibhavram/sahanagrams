@@ -464,6 +464,7 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .og-title { display: flex; align-items: center; gap: 8px; font: 700 18px Fredoka, sans-serif; }
 .og-sub { font-size: 13px; color: var(--muted); font-weight: 700; margin-top: 2px !important; }
 .og-names { font-size: 14px; margin-top: 4px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.og-names .bot-tag, .people .bot-tag { font-size: 10px; padding: 1px 6px; vertical-align: 1px; }
 .og .btn { flex: none; }
 .og-empty { padding: 26px 16px; text-align: center; border: 2px dashed var(--line); border-radius: 16px; }
 .og-empty p { margin: 0; font-weight: 800; }

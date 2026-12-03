@@ -66,6 +66,7 @@ function useRoom(code, token, onGone) {
         const r = JSON.parse(e.data);
         if (r.game) r.game.layout = layout && layout.seed === r.game.seed ? layout.spots : [];
         if (r.game) r.game.endsAt = r.game.endsIn == null ? null : Date.now() + r.game.endsIn; // local clock
+        r.startsAt = r.startsIn == null ? null : Date.now() + r.startsIn; // a house game's start, on the local clock
         setRoom(r); setOnline(true); setUpdating(false);
       };
       es.onerror = () => {
@@ -329,7 +330,7 @@ function OpenGames({ signedIn, canSignIn, onSignIn, onPick }) {
         <div class="og-main">
           <p class="og-title"><span class="og-code" aria-label=${'Game ' + r.code}>${tilesOf(r.code)}</span><span class=${'tag' + (r.open ? '' : ' dim')}>${r.phase === 'lobby' ? (r.open ? 'Waiting' : 'Full') : 'Playing'}</span></p>
           <p class="og-sub">${r.players.length}/${r.seats} players${r.watchers ? ' · ' + r.watchers + ' watching' : ''} · ${brief(r)}</p>
-          <p class="og-names">${r.players.join(', ')}</p>
+          <p class="og-names">${r.players.map((n, i) => html`${i ? ', ' : ''}${n}${(r.botNames || []).includes(n) && html` <span class="tag dim bot-tag">Bot</span>`}`)}</p>
         </div>
         <div class="og-actions">
           <button type="button" class="btn sm primary" onClick=${() => onPick(r.code, false)}>Join</button>
@@ -413,6 +414,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
   const isHost = room.hostId === room.me;
   const people = room.players.filter((p) => !p.left);
   const host = room.players.find((p) => p.id === room.hostId);
+  const startsIn = useCountdown(room.startsAt); // a house game (bots waiting for a person) starts by itself
   const link = location.origin + '/' + room.code;
   const invite = 'Come play Sahanagrams with me! ' + link;
   const copy = () => {
@@ -440,11 +442,12 @@ function Lobby({ room, onLeave, onEdit, act }) {
       <ul class="people">
         ${people.map((p) => html`<li key=${p.id} class=${(p.id === room.me ? 'me' : '') + (p.online ? '' : ' off')}>
           ${p.name}${p.id === room.me ? ' (you)' : ''}${p.id === room.hostId && html`<span class="tag">Host</span>`}
-          ${p.bot && isHost && html`<span class="strength" role="radiogroup" aria-label=${p.name + ' strength'}>
+          ${p.acct && html`<span class="tag dim bot-tag">Bot</span>`}
+          ${p.bot && !p.acct && isHost && html`<span class="strength" role="radiogroup" aria-label=${p.name + ' strength'}>
             ${STRENGTHS.map(([v, label]) => html`<button type="button" role="radio" aria-checked=${p.strength === v ? 'true' : 'false'}
               class=${p.strength === v ? 'on' : ''} onClick=${() => setStrength(p.id, v)}>${label}</button>`)}
           </span>`}
-          ${p.bot && !isHost && html`<span class="tag dim">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
+          ${p.bot && !p.acct && !isHost && html`<span class="tag dim">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
           ${p.bot && isHost && html`<button type="button" class="chip-x" aria-label=${'Remove ' + p.name} onClick=${() => removeBot(p.id)}>×</button>`}
           ${kickBtn(p)}
         </li>`)}
@@ -473,6 +476,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
       ${isHost ? html`
         <button type="button" class="btn" onClick=${onEdit}>Edit settings</button>
         <button type="button" class="btn primary" onClick=${start} disabled=${people.length < 2}>Start game</button>`
+      : room.auto ? html`<p class="waiting">${startsIn != null ? 'Starting in ' + startsIn + 's…' : 'Waiting for someone to join…'}</p>`
       : html`<p class="waiting">Waiting for ${host ? host.name : 'the host'} to start…</p>`}
     </div>
   </section>`;
@@ -895,7 +899,7 @@ function Game({ room, act, watching, isHost }) {
             <div class="player-head">
               <div>
                 <h3>${p.name}${p.id === room.me ? ' (you)' : ''}</h3>
-                ${p.bot && html`<span class="tag dim bot-level">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
+                ${p.bot && html`<span class="tag dim bot-level">${p.acct ? 'Bot' : (STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
                 ${flipping && html`<span class="turn-dot" role="img" aria-label="Flipping" title="Their turn to flip"></span>`}
                 ${p.left && html`<span class="badge dim">Left</span>`}
                 ${isHost && !p.bot && !p.left && p.id !== room.me && html`<button type="button" class="chip-x kick" aria-label=${'Remove ' + p.name} title="Remove from this game" onClick=${() => kick(act, p)}>×</button>`}

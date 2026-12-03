@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, api, stateOf, flipAll as flipAllWith } from './helpers.js';
+import * as R from '../lib/rules.js';
 
 let server, post, state, BASE;
 test.before(async () => {
@@ -215,13 +216,16 @@ test('a word the list turns down shows in the play by play, and can be accepted 
   for (let i = 0; i < 5; i++) await post('flip', { code: a.code, token: (await state(a.code, a.token)).game.flipper === (await state(a.code, a.token)).me ? a.token : b.token });
   let s = await state(a.code, a.token);
   const letters = s.game.pool.map((t) => t.ch).join('');
-  // made-up words from the middle's letters: one the list doesn't have gets logged
-  let made = null;
-  for (const w of [letters.slice(0, 4), letters.slice(1, 5), letters.slice(0, 3), [...letters].reverse().join('').slice(0, 4)]) {
-    const r = await post('claim', { code: a.code, token: b.token, word: w });
-    if (r.status === 400 && /accept it/.test(r.error)) { made = w; break; }
-  }
+  // a made-up word from the middle's letters, one the list doesn't have, gets logged
+  // (checked against the list first, so a real word isn't claimed by accident)
+  const dict = R.loadDict(new URL('../data/words.json', import.meta.url).pathname);
+  const tries = [];
+  for (let n = 4; n >= 3; n--) for (let i = 0; i + n <= letters.length; i++) tries.push(letters.slice(i, i + n), [...letters.slice(i, i + n)].reverse().join(''));
+  const made = tries.find((w) => !R.isWord(dict, R.cleanSettings(s.settings), w));
   assert.ok(made, 'found a non-word in ' + letters);
+  const r = await post('claim', { code: a.code, token: b.token, word: made });
+  assert.equal(r.status, 400);
+  assert.match(r.error, /accept it/);
   s = await state(a.code, a.token);
   const rej = s.game.log[0];
   assert.equal(rej.t, 'rejected');

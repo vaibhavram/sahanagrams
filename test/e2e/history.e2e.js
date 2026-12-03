@@ -38,10 +38,11 @@ test('tapping a word shows its history: watchers any time, players while paused 
     await watcher.keyboard.press('Escape');
     await watcher.waitForFunction(() => !document.querySelector('.modal'));
 
-    // a player can't during play: tapping a word selects it for a steal instead
+    // a player can't during play: tapping a word does nothing (tap-to-steal was removed)
     await page.click('[data-wid]');
+    await sleep(200);
     assert.equal(await page.$('.modal'), null);
-    await page.click('[data-wid]'); // unselect
+    assert.equal(await page.$('.word.on, .stealing'), null);
     await page.click('[aria-label=Pause]');
     await page.waitForSelector('.word.can-history');
     await page.click('[data-wid]');

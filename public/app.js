@@ -673,7 +673,6 @@ function Game({ room, act, watching, isHost }) {
   const g = room.game;
   const s = room.settings;
   const [input, setInput] = useState('');
-  const [selected, setSelected] = useState([]);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState(null); // id of the word whose history is open (while paused or at the end)
@@ -683,7 +682,6 @@ function Game({ room, act, watching, isHost }) {
 
   // drop selections of words that have moved
   const allIds = new Set(room.players.flatMap((p) => p.words.map((w) => w.id)));
-  useEffect(() => { if (selected.some((id) => !allIds.has(id))) setSelected(selected.filter((id) => allIds.has(id))); });
 
   // space pauses and resumes (words never have spaces, so it works in the word bar too)
   const togglePause = useRef(null);
@@ -733,8 +731,8 @@ function Game({ room, act, watching, isHost }) {
         setMsg(null); setInput('');
         await act('flip').catch(() => {});
       } else {
-        const r = await act('claim', { word, selected });
-        setInput(''); setSelected([]);
+        const r = await act('claim', { word });
+        setInput('');
         setMsg({ ok: true, text: r.word + '! +' + r.pts + '.' + (g.bagLeft ? ' You flip next.' : '') });
       }
     } catch (err) {
@@ -760,7 +758,6 @@ function Game({ room, act, watching, isHost }) {
     act('accept', { id: e.id }).then(() => setMsg(null), (err) => setMsg({ ok: false, text: err.message }));
   };
 
-  const toggle = (id) => { setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]); setMsg(null); };
 
   // emoji reactions: hover a word (or press and hold on a phone) for the +, pick one; tap a reaction to add or take back yours
   const [picker, setPicker] = useState(null); // id of the word whose reaction picker is open
@@ -793,8 +790,6 @@ function Game({ room, act, watching, isHost }) {
   });
   const pressedLong = () => { const was = press.current && press.current.fired; if (was) press.current = null; return was; };
   const ordered = [...room.players.filter((p) => p.id === room.me), ...room.players.filter((p) => p.id !== room.me)];
-  const selNames = [];
-  for (const p of ordered) for (const w of p.words) if (selected.includes(w.id)) selNames.push(p.id === room.me ? 'your ' + w.text : p.name + '’s ' + w.text);
 
   // revealed tiles: each new tile gets a loose spot in the open area, away from the others,
   // and keeps it until it's claimed (positions in % of the area so they survive resizes)
@@ -867,7 +862,6 @@ function Game({ room, act, watching, isHost }) {
       ${!g.over && watching && html`<${Watching} room=${room} act=${act} />`}
       ${!g.over && !watching && html`<section class="claim" aria-labelledby="claim-h">
         <h2 id="claim-h" class="sr">Call a word</h2>
-        ${selNames.length > 0 && html`<p class="stealing"><b>Stealing:</b> ${selNames.join(' + ')}</p>`}
         <form class="bar" onSubmit=${submit}>
           <label for="word-input" class="sr">Word</label>
           <input id="word-input" ref=${inputRef} value=${input} onInput=${(e) => setInput(e.target.value)} autocomplete="off" autocorrect="off"
@@ -911,14 +905,13 @@ function Game({ room, act, watching, isHost }) {
             </div>
             <div class="words">
               ${p.words.map((w) => {
-                const on = selected.includes(w.id);
                 const rx = reacts[w.id] || {};
                 const shown = REACT_EMOJI.filter(([k]) => rx[k] && rx[k].length);
                 return html`<div key=${w.id} class=${'wordbox' + (shown.length ? ' has-reacts' : '') + (picker === w.id ? ' picking' : '')}>
-                  <button type="button" data-wid=${w.id} class=${'word' + (on ? ' on' : '') + (w.id === latestWid ? ' latest' : '') + (canHistory ? ' can-history' : '')} disabled=${watching && !canHistory} aria-pressed=${canHistory ? undefined : on ? 'true' : 'false'}
-                    aria-label=${canHistory ? 'History of ' + w.text : (on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)}
+                  <button type="button" data-wid=${w.id} class=${'word' + (w.id === latestWid ? ' latest' : '') + (canHistory ? ' can-history' : '')}
+                    aria-label=${canHistory ? 'History of ' + w.text : w.text + (p.id === room.me ? ' (yours)' : ', ' + p.name + '’s')}
                     title=${canHistory ? 'See how ' + w.text + ' was made' : undefined} ...${longPress(w.id)}
-                    onClick=${() => { if (pressedLong()) return; canHistory ? setHistory(w.id) : toggle(w.id); }}>
+                    onClick=${() => { if (pressedLong()) return; if (canHistory) setHistory(w.id); }}>
                     <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
                   </button>
                   <button type="button" class="react-add" aria-label=${'React to ' + w.text} aria-expanded=${picker === w.id ? 'true' : 'false'} title="React"

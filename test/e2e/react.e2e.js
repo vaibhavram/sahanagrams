@@ -31,8 +31,7 @@ test('reacting to a word: the + on hover, the picker, pills everyone sees, and p
     await me.waitForFunction(() => !document.querySelector('.react-pick'));
     await waitText(me, '.react-pill', /👏1/);
     assert.deepEqual(await pills(me), ['👏1*']);
-    assert.equal(await me.$('.word.on'), null, 'reacting doesn’t select the word');
-    await waitText(her, '.react-pill', /👏1/);
+        await waitText(her, '.react-pill', /👏1/);
     assert.deepEqual(await pills(her), ['👏1']);
     // tapping someone's reaction adds yours; tapping yours takes it back
     await her.click('.react-pill');
@@ -73,7 +72,6 @@ test('reacting to a word: the + on hover, the picker, pills everyone sees, and p
     await phone.touchscreen.touchEnd();
     await phone.waitForSelector('.react-pick');
     await sleep(200);
-    assert.equal(await phone.$('.word.on'), null, 'holding doesn’t select the word');
     await phone.tap('.react-pick [aria-label=Wow]');
     await waitText(me, '.reacts', /😮1/);
     assert.deepEqual(env.errors(), []);

@@ -147,7 +147,6 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .turn.mine { background: var(--accent); color: var(--ink); }
 
 .claim { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 8px; flex: none; }
-.stealing { margin: 0; font-size: 14px; }
 .bar { display: flex; gap: 8px; background: #fff; padding: 6px; border-radius: 999px; border: 2px solid var(--ink); box-shadow: 0 4px 0 var(--ink); }
 .bar input {
   flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 0 16px; border: 0; border-radius: 999px; outline-offset: 2px;
@@ -184,7 +183,7 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .words { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px 4px; }
 .words:empty { display: none; }
 .word { display: flex; align-items: center; gap: 5px; padding: 3px 3px 6px; border-radius: 12px; border: 2px solid transparent; background: transparent; cursor: pointer; font: inherit; color: inherit; }
-.word:disabled { cursor: default; }
+.word:not(.can-history) { cursor: default; } /* during play a word is only for reacting to (tap-to-steal was removed) */
 /* emoji reactions: a + at the word's top right on hover, a picker above it, and reaction pills along the bottom */
 .wordbox { position: relative; display: flex; }
 .wordbox.has-reacts { margin-bottom: 14px; }
@@ -217,7 +216,6 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 @keyframes react-in { from { transform: scale(.5); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .react-pick, .react-pill { animation: none; } .react-add { transition: none; } }
 .players.denser .wordbox.has-reacts { margin-bottom: 12px; }
-.word.on { border-color: var(--ink); background: var(--soft); }
 .word > span:first-child { display: flex; flex-wrap: wrap; gap: 2px; }
 .word .l {
   width: 27px; height: 30px; display: flex; align-items: center; justify-content: center; background: var(--tile);

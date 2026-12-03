@@ -312,6 +312,25 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .modal { background: #fff; border: 2px solid var(--ink); border-radius: 18px; box-shadow: 0 6px 0 var(--ink); padding: 16px 20px 18px; width: min(520px, 100%); max-height: 80vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; outline: none; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .modal-head h2 { margin: 0; font: 700 22px Fredoka, sans-serif; }
+/* word popup: the word in tiles, its definition, then how it was made */
+.word-title .mini { gap: 3px; }
+.word-title .mini .l { width: 32px; height: 36px; font-size: 21px; border-radius: 5px; box-shadow: 0 3px 0 var(--tile-edge); }
+.defn { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #FFFDF5; border: 2px solid var(--line); }
+.defn p { margin: 0; }
+.defn-base { font-size: 13px; color: var(--muted); }
+.defn-base b { color: var(--ink); letter-spacing: .02em; }
+.defn .pos { font-size: 13px; font-style: italic; font-weight: 700; color: var(--muted); }
+.defn ol { margin: 2px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.defn li { font-size: 15px; line-height: 1.4; }
+.defn li::marker { color: var(--muted); font-weight: 700; font-size: 13px; }
+.defn.none { font-size: 14px; color: var(--muted); background: none; border-style: dashed; }
+.defn.loading { gap: 8px; }
+.defn.loading span { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--line) 0%, #F6EDCB 50%, var(--line) 100%); background-size: 200% 100%; animation: defn-shimmer 1.2s linear infinite; }
+.defn.loading span:first-child { width: 30%; }
+.defn.loading span:last-child { width: 85%; }
+@keyframes defn-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .defn.loading span { animation: none; } }
+.modal-sub { margin: 4px 0 0; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
 .hist li { display: flex; gap: 12px; align-items: flex-start; }
 .hist .n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--line); display: flex; align-items: center; justify-content: center; font: 700 13px Fredoka, sans-serif; }

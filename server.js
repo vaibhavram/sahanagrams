@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import * as R from './lib/rules.js';
 import { openStore, lineupOf } from './lib/store.js';
 import { badName, usernameProblem } from './lib/names.js';
@@ -26,6 +27,16 @@ fs.mkdirSync(STATE_DIR, { recursive: true });
 const store = openStore(path.join(STATE_DIR, 'sahanagrams.db'));
 store.prune();
 setInterval(() => store.prune(), 6 * 3600e3).unref();
+// Word definitions (data/defs.db, built from Open English WordNet by scripts/build_defs.py), read-only
+// and opened on the first lookup. A form WordNet lacks (RAINS) points at its base form (RAIN).
+let defsDb = null;
+function define(word) {
+  if (!defsDb) defsDb = new DatabaseSync(path.join(ROOT, 'data', 'defs.db'), { readOnly: true });
+  const row = defsDb.prepare('SELECT base, senses FROM defs WHERE word = ?').get(word);
+  if (!row) return { word, base: null, senses: [] };
+  const senses = row.senses ?? defsDb.prepare('SELECT senses FROM defs WHERE word = ?').get(row.base)?.senses;
+  return { word, base: row.base === word ? null : row.base, senses: senses ? JSON.parse(senses).map(([pos, def]) => ({ pos, def })) : [] };
+}
 // Sign in with Google. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to turn it on; the URLs can be
 // pointed at a stand-in for tests. Only the Google account id (sub) is kept, never an email.
 const GOOGLE = {
@@ -682,6 +693,13 @@ const ACTIONS = {
   },
 
   // ── public rooms for the home page: hosts who are here, games not yet over
+  // a word's definition (for the word history popup); any word, since it's only shown for words on the table
+  define(b) {
+    const word = String(b.word || '').toUpperCase();
+    if (!/^[A-Z]{2,30}$/.test(word)) fail('That’s not a word.');
+    return define(word);
+  },
+
   publicRooms() {
     const list = [];
     for (const r of rooms.values()) {

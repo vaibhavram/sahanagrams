@@ -777,7 +777,7 @@ function Game({ room, act, watching, isHost }) {
     : (flipper ? flipper.name : 'Someone') + ' is about to flip…';
 
   return html`<div class="game">
-    ${history && canHistory && html`<${WordHistory} origins=${g.origins || {}} wid=${history} me=${room.me} onClose=${() => setHistory(null)} />`}
+    ${history && canHistory && html`<${WordHistory} origins=${g.origins || {}} wid=${history} word=${(room.players.flatMap((p) => p.words).find((w) => w.id === history) || {}).text} me=${room.me} onClose=${() => setHistory(null)} />`}
     <main class=${'left' + (g.over ? ' done' : '')}>
       ${g.over && html`<${Results} room=${room} onAgain=${isHost ? () => act('restart').catch(() => {}) : null} />`}
       ${paused && html`<div class="over" role="status"><b>Paused</b>
@@ -901,9 +901,48 @@ function stepTiles(o) {
     return html`<span class=${'l' + (old ? '' : ' mid')}>${ch}</span>`;
   })}</span>`;
 }
-function WordHistory({ origins, wid, me, onClose }) {
+// A word's definition, looked up once per page (definitions don't change).
+const defCache = new Map();
+const lookUp = (word) => {
+  if (!defCache.has(word)) defCache.set(word, api('define', { word }).catch((e) => { defCache.delete(word); throw e; }));
+  return defCache.get(word);
+};
+function useDefinition(word) {
+  const [d, setD] = useState(null); // null while loading, then { senses, base } (senses empty if none)
+  useEffect(() => {
+    if (!word) return;
+    let live = true;
+    setD(null);
+    lookUp(word).then((r) => live && setD(r), () => live && setD({ senses: [], failed: true }));
+    return () => { live = false; };
+  }, [word]);
+  return d;
+}
+
+// The definition above the word's history: grouped by part of speech, like a dictionary.
+function Definition({ word }) {
+  const d = useDefinition(word);
+  if (!d) return html`<div class="defn loading" aria-label="Looking up the definition"><span></span><span></span></div>`;
+  if (!d.senses.length) return html`<p class="defn none">${d.failed ? 'Couldn’t look up ' + word + ' just now.' : 'No definition for ' + word + ' in our dictionary.'}</p>`;
+  const groups = [];
+  for (const x of d.senses) {
+    const last = groups[groups.length - 1];
+    if (last && last.pos === x.pos) last.defs.push(x.def);
+    else groups.push({ pos: x.pos, defs: [x.def] });
+  }
+  return html`<div class="defn">
+    ${d.base && html`<p class="defn-base">A form of <b>${d.base}</b></p>`}
+    ${groups.map((g) => html`<div class="defn-group" key=${g.pos}>
+      <p class="pos">${g.pos}</p>
+      <ol>${g.defs.map((t) => html`<li>${t}</li>`)}</ol>
+    </div>`)}
+  </div>`;
+}
+
+function WordHistory({ origins, wid, word, me, onClose }) {
   const steps = wordSteps(origins, wid);
   const last = steps[steps.length - 1];
+  const text = word || (last && last.word) || '';
   const ref = useRef(null);
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -921,9 +960,11 @@ function WordHistory({ origins, wid, me, onClose }) {
   return html`<div class="modal-back" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="hist-h" tabindex="-1" ref=${ref}>
       <div class="modal-head">
-        <h2 id="hist-h">${last ? 'How ' + last.word + ' was made' : 'History'}</h2>
+        <h2 id="hist-h" class="word-title" aria-label=${text}>${tilesOf(text)}</h2>
         <button type="button" class="chip-x" aria-label="Close" onClick=${onClose}>×</button>
       </div>
+      ${text && html`<${Definition} word=${text} />`}
+      <h3 class="modal-sub">How it was made</h3>
       ${steps.length ? html`<ol class="hist">${steps.map((o, i) => html`<li key=${o.id}>
         <span class="n">${i + 1}</span>
         <div><p>${line(o)}</p>${stepTiles(o)}</div>

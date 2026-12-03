@@ -297,3 +297,17 @@ test('pages at the old address redirect to sahanagrams.com; the API and live upd
   assert.ok(page.includes('<meta property="og:url" content="https://sahanagrams.com/WXYZ">'), 'invite preview url');
   assert.ok(page.includes('https://sahanagrams.com/og.jpg'));
 });
+
+test('definitions: a word’s own, a form’s base word, and none', async () => {
+  const rain = await post('define', { word: 'rain' });
+  assert.equal(rain.word, 'RAIN');
+  assert.equal(rain.base, null);
+  assert.ok(rain.senses.length >= 1 && rain.senses.length <= 3);
+  assert.ok(rain.senses.every((x) => ['noun', 'verb', 'adjective', 'adverb'].includes(x.pos) && x.def.length > 5));
+  assert.match(rain.senses[0].def, /water/);
+  const geese = await post('define', { word: 'GEESE' });
+  assert.equal(geese.base, 'GOOSE');
+  assert.ok(geese.senses.length > 0);
+  assert.deepEqual((await post('define', { word: 'ZZZQ' })).senses, []);
+  assert.equal((await post('define', { word: 'not a word!' })).status, 400);
+});

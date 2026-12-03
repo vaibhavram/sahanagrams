@@ -46,7 +46,16 @@ test('tapping a word shows its history: watchers any time, players while paused 
     await page.waitForSelector('.word.can-history');
     await page.click('[data-wid]');
     await page.waitForSelector('.modal');
-    assert.equal((await text(page, '#hist-h'))[0], 'How ' + steal.word + ' was made');
+    // the word in tiles, its definition from the word list's dictionary, then how it was made
+    assert.equal(await page.$eval('#hist-h', (h) => h.getAttribute('aria-label')), steal.word);
+    assert.equal((await text(page, '#hist-h .l')).join(''), steal.word);
+    await page.waitForSelector('.defn:not(.loading)');
+    const want = await env.post('define', { word: steal.word });
+    if (want.senses.length) {
+      assert.deepEqual(await text(page, '.defn li'), want.senses.map((x) => x.def));
+      assert.deepEqual(await text(page, '.defn .pos'), [...new Set(want.senses.map((x) => x.pos))]);
+    } else assert.match((await text(page, '.defn'))[0], /No definition/);
+    assert.equal((await text(page, '.modal-sub'))[0].toLowerCase(), 'how it was made');
     const steps = await text(page, '.hist li p');
     assert.equal(steps.length, 2, steps.join(' | '));
     assert.equal(steps[0], 'You made ' + first.word + ' from the middle');

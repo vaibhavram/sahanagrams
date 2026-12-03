@@ -1,4 +1,5 @@
 import { html, render, useState, useEffect, useLayoutEffect, useRef } from './vendor/preact-htm.js';
+import { logText } from './log.js';
 
 // ───────────────────────── helpers
 const ls = {
@@ -468,20 +469,6 @@ function Lobby({ room, onLeave, onEdit, act }) {
 }
 
 // ───────────────────────── game
-function logText(e, me) {
-  if (e.t === 'end') return (e.pid === me ? 'You' : e.name) + ' ended the game';
-  const mine = e.pid === me;
-  const who = mine ? 'You' : e.name;
-  const parts = e.stolen.map((s) => {
-    if (s.pid === e.pid) return (mine ? 'your own ' : 'their own ') + s.text;
-    if (s.pid === me) return 'your ' + s.text;
-    return s.name + '’s ' + s.text;
-  });
-  if (e.t === 'rejected') return who + ' tried ' + (parts.length ? parts.join(' + ') + ' → ' : '') + e.word + (e.wasUndone ? ': undone earlier in this game' : ': not in the word list');
-  if (!e.stolen.length) return `${who} grabbed ${e.word} from the middle (+${e.pts})`;
-  return who + (mine ? ' turned ' : ' stole ') + parts.join(' + ') + (mine ? ' into ' : ' to make ') + e.word + ` (+${e.pts})`;
-}
-
 const tilesOf = (text) => html`<span class="mini">${text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>`;
 
 // End of game: the leaderboard, the longest word on the table, and the steal that moved the scores most.
@@ -709,10 +696,10 @@ function Game({ room, act, watching, isHost }) {
     setBusy(true);
     try {
       if (!word) {
-        if (bagEmpty) return;
-        if (!myTurn) { setMsg({ ok: false, text: 'Not your turn to flip. ' + (flipper ? flipper.name : 'Someone else') + ' is up.' }); return; }
+        // Enter with nothing typed only flips; off your turn (or if the turn just moved) it quietly does nothing
+        if (bagEmpty || !myTurn) return;
         setMsg(null); setInput('');
-        await act('flip');
+        await act('flip').catch(() => {});
       } else {
         const r = await act('claim', { word, selected });
         setInput(''); setSelected([]);

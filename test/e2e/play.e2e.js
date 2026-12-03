@@ -43,6 +43,14 @@ test('create, join from the link, flip and claim through the UI', async () => {
     await host.waitForSelector('.game');
     await guest.waitForSelector('.game');
 
+    // Enter with an empty box off your turn quietly does nothing: no message, no flip
+    const other = (await host.evaluate(() => !!document.querySelector('.turn.mine'))) ? guest : host;
+    await other.focus('#word-input');
+    await other.keyboard.press('Enter');
+    await sleep(400);
+    assert.equal(await other.$('.msg'), null);
+    assert.equal((await other.$$('.pool [data-tid]')).length, 0);
+
     // flip with Enter, whoever's turn it is, until a word can be made from the middle
     const token = await guest.evaluate((c) => localStorage.getItem('sg:tok:' + c), code);
     let move = null;

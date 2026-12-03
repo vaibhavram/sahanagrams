@@ -51,6 +51,10 @@ Game header (right side): sound toggle, pause/resume as pause and play icons (pl
 
 Bot level: each bot's card shows its level (Easy, Normal or Hard) as a small tag after its name (Vaibhav, 2026-11-30).
 
+Play by play wording (`logText` in `public/log.js`, plain JS so `test/log.test.js` can import it): "grabbed X from the middle", "stole Y's X to make Z" ("You turned … into …" for your own steals), and "extended X into Y" when every word used was the claimer's own (Vaibhav, 2026-12-02: building on your own word isn't stealing).
+
+Messages under the word bar (Vaibhav's audit, 2026-12-02): pressing Enter with an empty box when you can't flip (not your turn, the turn just moved, bag empty, paused, over) shows nothing and does nothing. Every reason a typed word is turned down keeps its message (too short, not in the list, undone earlier, missing letters, can't be made, just another form, and the tapped-steal ones), and a made word shows "GRAIN! +3. You flip next."
+
 Turn indicator: an orange dot next to the flipper's name in their card (Vaibhav's choice, replacing a "Flipping" badge).
 
 Highlights: the most recently flipped tile and the most recently made word (not undone) have yellow tiles.

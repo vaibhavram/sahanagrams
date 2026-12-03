@@ -8,7 +8,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test test/*.test.js",
-    "test:e2e": "node --test --test-concurrency=1 test/e2e/*.e2e.js",
+    "test:e2e": "node --test --test-concurrency=3 test/e2e/*.e2e.js",
     "check": "npm test && npm run test:e2e",
     "deploy": "bash scripts/deploy.sh",
     "botsim": "node scripts/botsim.js",

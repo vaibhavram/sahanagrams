@@ -778,6 +778,15 @@ function Game({ room, act, watching, isHost }) {
     addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', away); removeEventListener('keydown', esc); };
   });
+  // the picker opens up and to the left of the +; near the left edge of the cards it'd be cut off, so it opens to the right instead
+  useLayoutEffect(() => {
+    const el = picker && document.querySelector('.wordbox.picking .react-pick');
+    const box = el && el.closest('.players');
+    if (!el || !box) return;
+    // offsetWidth, not the on-screen size: the picker is mid pop-in (scaled down) at this point
+    const left = el.parentElement.getBoundingClientRect().right + 8 - el.offsetWidth;
+    if (left < box.getBoundingClientRect().left + 4) el.classList.add('to-right');
+  }, [picker]);
   const longPress = (wid) => ({
     onPointerDown: (e) => {
       if (e.pointerType !== 'touch') return;

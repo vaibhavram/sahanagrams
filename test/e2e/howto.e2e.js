@@ -23,11 +23,9 @@ test('how to play opens from the home screen and steps through every card', asyn
 
     await click(page, 'Next');
     assert.equal(await heading(page), 'See a word? Type it out!');
-    await sleep(3200);
     await shot(page, '2');
     await click(page, 'Next');
     assert.match(await heading(page), /whole word plus tiles from the middle/);
-    await sleep(4500);
     await shot(page, '3');
     await page.keyboard.press('ArrowRight');
     assert.match(await heading(page), /not just add an ending/);
@@ -46,7 +44,7 @@ test('how to play opens from the home screen and steps through every card', asyn
     // on a phone it fits without scrolling sideways
     await page.setViewport({ width: 390, height: 844 });
     await click(page, 'How to play');
-    await sleep(2500);
+    await sleep(300);
     await shot(page, 'phone');
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(wide <= 0, 'scrolls sideways by ' + wide + 'px');

@@ -6,7 +6,7 @@ import * as R from '../lib/rules.js';
 
 let server, post, state, BASE;
 test.before(async () => {
-  server = await startServer();
+  server = await startServer({ BOT_FLIP_MS: '300', CLOCK_MS: '100' }); // quicker bots and clock
   BASE = server.base;
   post = api(BASE);
   state = stateOf(BASE);

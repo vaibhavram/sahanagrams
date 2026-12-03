@@ -47,14 +47,14 @@ test('a restart mid-game: pages are told, the game is saved, and the downtime do
   try { for (;;) { const { value, done } = await reader.read(); if (done) break; txt += new TextDecoder().decode(value); } } catch { /* the server went away */ }
   assert.match(txt, /event: restarting/);
 
-  // down for 4 s, then back with the same saved state
-  await sleep(4000);
+  // down for 2.5 s, then back with the same saved state
+  await sleep(2500);
   const s2 = await startServer({ STATE_DIR: dir });
   try {
     const e2 = (await stateOf(s2.base)(a.code, a.token)).game.endsIn;
     const up = Date.now() - t1;
     // without the pause the clock would have lost the whole time (e1 - up); it only lost the time it was up
-    assert.ok(e2 > e1 - up + 3000, `endsIn ${e1} → ${e2} after ${up} ms`);
+    assert.ok(e2 > e1 - up + 2000, `endsIn ${e1} → ${e2} after ${up} ms`);
     assert.ok(e2 <= e1);
   } finally { s2.stop(); }
 });

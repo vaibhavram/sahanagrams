@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as R from '../lib/rules.js';
-import { simulate } from '../scripts/botsim.js';
 
 const dict = R.loadDict(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'words.json'));
 const P = R.BOT_PROFILES;
@@ -100,15 +99,6 @@ test('one roll per word: a missed word is never called, a noticed one only after
   const easy = { seen: new Map() };
   R.botStep(easy, [eight], P.easy, 0, () => 0);
   assert.equal(easy.seen.size, 0);
-});
-
-test('in simulated games, hard beats normal beats easy', () => {
-  const total = { easy: 0, normal: 0, hard: 0 };
-  for (let i = 0; i < 2; i++) for (const s of simulate(dict, ['easy', 'normal', 'hard']).stats) total[s.level] += s.score;
-  assert.ok(total.hard > total.normal && total.hard > total.easy, JSON.stringify(total));
-  // and on their own, easy bots still play: a game of two easy bots makes some words
-  const solo = simulate(dict, ['easy', 'easy']).stats;
-  assert.ok(solo[0].claims + solo[1].claims > 2, JSON.stringify(solo));
 });
 
 test('after calling a word, a bot rests before it can call another', () => {

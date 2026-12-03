@@ -32,9 +32,9 @@ test('fitting ratings recovers the true gaps from many games, and smoothing keep
 
 test('the skill dial: easy, normal and hard are points on it; settings move smoothly between them', () => {
   for (const [lv, sk] of Object.entries(R.BOT_LEVELS)) assert.deepEqual(R.botProfile(sk), R.botProfile(lv));
-  assert.equal(R.botProfile('easy').notice.base, 0.12);
-  assert.equal(R.botProfile('normal').delay.base, 2100);
-  assert.equal(R.botProfile('hard').rest, 1500);
+  assert.equal(R.botProfile('easy').notice.base, 0.13);
+  assert.equal(R.botProfile('normal').delay.base, 2100); // Normal unchanged by the 2026-12-03 re-anchoring
+  assert.equal(R.botProfile('hard').rest, 1890);
   // stronger skill: notices more, reacts faster, rests less, never a smaller limit
   let prev = null;
   for (let s = 0; s <= 1.0001; s += 0.05) {
@@ -62,6 +62,8 @@ test('ratings for the dial: rising with skill, normal at 1200, and a skill for a
   assert.ok(R.botElo('easy') < R.botElo('normal') && R.botElo('normal') < R.botElo('hard'));
   for (let s = 0.05; s <= 1; s += 0.05) assert.ok(R.botElo(s) >= R.botElo(s - 0.05), String(s));
   for (const lv of ['easy', 'normal', 'hard']) assert.ok(Math.abs(R.skillForElo(R.botElo(lv)) - R.BOT_LEVELS[lv]) < 0.02, lv);
-  assert.equal(R.skillForElo(-1e6), 0);
-  assert.equal(R.skillForElo(1e6), 1);
+  // matchmaking keeps to 400–2400: past either end, the nearest end
+  assert.equal(R.skillForElo(-1e6), R.skillForElo(400));
+  assert.equal(R.skillForElo(1e6), R.skillForElo(2400));
+  assert.ok(Math.abs(R.botElo(R.skillForElo(400)) - 400) <= 2 && Math.abs(R.botElo(R.skillForElo(2400)) - 2400) <= 2);
 });

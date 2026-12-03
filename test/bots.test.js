@@ -22,15 +22,15 @@ test('a move’s shape: length beyond 3, swaps, letters added', () => {
 
 test('what each level can make at all', () => {
   const can = (lv, word, from) => { const { m, sh } = look(word, from); return R.botCanMake(m, sh, P[lv]); };
-  // easy: one letter per steal, swaps only stealing short words, 7 letters at most
+  // easy: one letter per steal, swaps only stealing short words, 8 letters at most (7 before the 2026-12-03 re-anchoring)
   assert.ok(can('easy', 'COVERT', 'COVER'));
   assert.ok(!can('easy', 'RACING', 'RAIN'));
   assert.ok(can('easy', 'ABOUT', 'AUTO'));
   assert.ok(!can('easy', 'ORANGES', 'ONAGER'));                         // 2 swaps on a 6-letter word
   assert.ok(can('normal', 'ORANGES', 'ONAGER') === false);              // more than 1 swap past 5 letters
   assert.ok(can('hard', 'ORANGES', 'ONAGER'));
-  assert.ok(can('easy', 'CARTONS'));
-  assert.ok(!can('easy', 'CARTOONS'));
+  assert.ok(can('easy', 'CARTOONS'));
+  assert.ok(!can('easy', 'CARTOONIST'));
   // normal: two letters per steal, swaps up to 5-letter words, 9 letters at most
   assert.ok(can('normal', 'RACING', 'RAIN'));
   assert.ok(can('normal', 'ABOUT', 'AUTO'));
@@ -38,7 +38,7 @@ test('what each level can make at all', () => {
   assert.ok(!can('normal', 'RAINCOAT', 'RAIN'));                        // adds 4
   assert.ok(can('normal', 'CARTOONS'));
   assert.ok(!can('normal', 'CARTOONIST'));
-  // hard: three letters per steal, any swaps, any length
+  // hard: three letters per steal, swaps on words up to 12 letters, 13 letters at most
   assert.ok(can('hard', 'CENTRIFUGAL', 'FEATURING'));
   assert.ok(can('hard', 'CARTOONIST'));
   assert.ok(!can('hard', 'RAINCOAT', 'RAIN'));
@@ -49,11 +49,12 @@ test('notice chances and delays match the agreed table', () => {
     const { m, sh } = look(word, from);
     return Object.keys(P).map((lv) => (R.botCanMake(m, sh, P[lv]) ? [pct(R.noticeChance(sh, P[lv])), secs(sh, P[lv])] : null));
   };
-  assert.deepEqual(row('CAT'), [[12, 4], [15, 2.1], [25, 1.2]]);
-  assert.deepEqual(row('COVERT', 'COVER'), [[5, 6.4], [8, 3.3], [20, 2.1]]);
-  assert.deepEqual(row('RACING', 'RAIN'), [null, [6, 3.8], [19, 2.4]]);
-  assert.deepEqual(row('ABOUT', 'AUTO'), [[3, 7.1], [7, 3.6], [19, 2.1]]);
-  assert.deepEqual(row('CENTRIFUGAL', 'FEATURING'), [null, null, [8, 5.1]]);
+  // re-anchored 2026-12-03 (Easy a little better, Hard a little worse; Normal unchanged)
+  assert.deepEqual(row('CAT'), [[13, 3.4], [15, 2.1], [22, 1.4]]);
+  assert.deepEqual(row('COVERT', 'COVER'), [[6, 5.5], [8, 3.3], [16, 2.4]]);
+  assert.deepEqual(row('RACING', 'RAIN'), [null, [6, 3.8], [14, 2.8]]);
+  assert.deepEqual(row('ABOUT', 'AUTO'), [[4, 6], [7, 3.6], [15, 2.5]]);
+  assert.deepEqual(row('CENTRIFUGAL', 'FEATURING'), [null, null, [4, 6]]);
 });
 
 test('harder levels notice more and react faster; longer words are harder for all', () => {
@@ -72,20 +73,20 @@ test('harder levels notice more and react faster; longer words are harder for al
   }
   // the ±20% variation
   const sh = look('CAT').sh;
-  assert.equal(Math.round(R.reactionMs(sh, P.hard, 0)), 960);
-  assert.equal(Math.round(R.reactionMs(sh, P.hard, 0.999999)), 1440);
+  assert.equal(Math.round(R.reactionMs(sh, P.hard, 0)), 1148);
+  assert.equal(Math.round(R.reactionMs(sh, P.hard, 0.999999)), 1722);
 });
 
 test('one roll per word: a missed word is never called, a noticed one only after its delay', () => {
   const m = { ...move('CAT'), shape: R.moveShape(move('CAT')) };
   // dice: the notice roll, then the delay roll
   const missed = { seen: new Map() };
-  assert.equal(R.botStep(missed, [m], P.hard, 0, () => 0.999), null);        // 99.9 ≥ 25%: missed
+  assert.equal(R.botStep(missed, [m], P.hard, 0, () => 0.999), null);        // 99.9 ≥ 22%: missed
   assert.equal(R.botStep(missed, [m], P.hard, 60e3, () => 0), null);          // and never looks again
   const seen = { seen: new Map() };
-  assert.equal(R.botStep(seen, [m], P.hard, 0, () => 0.1), null);             // 10 < 25%: noticed; delay 1.2 s × 0.84
-  assert.equal(R.botStep(seen, [m], P.hard, 1000, () => 0.1), null);
-  assert.equal(R.botStep(seen, [m], P.hard, 1010, () => 0.1).move.word, 'CAT');
+  assert.equal(R.botStep(seen, [m], P.hard, 0, () => 0.1), null);             // 10 < 22%: noticed; delay 1.435 s × 0.84
+  assert.equal(R.botStep(seen, [m], P.hard, 1200, () => 0.1), null);
+  assert.equal(R.botStep(seen, [m], P.hard, 1210, () => 0.1).move.word, 'CAT');
   // once it can't be made, it's forgotten: if it comes back, that's a new roll
   R.botStep(missed, [], P.hard, 61e3);
   assert.equal(missed.seen.size, 0);
@@ -94,8 +95,8 @@ test('one roll per word: a missed word is never called, a noticed one only after
   const both = { seen: new Map() };
   R.botStep(both, [m, long], P.hard, 0, () => 0.1);
   assert.equal(R.botStep(both, [m, long], P.hard, 5000, () => 0.1).move.word, 'CATS');
-  // levels' limits: easy never even rolls for an 8-letter word
-  const eight = { ...move('CARTOONS'), shape: R.moveShape(move('CARTOONS')) };
+  // levels' limits: easy never even rolls for a word past its 8 letters
+  const eight = { ...move('CARTOONIST'), shape: R.moveShape(move('CARTOONIST')) };
   const easy = { seen: new Map() };
   R.botStep(easy, [eight], P.easy, 0, () => 0);
   assert.equal(easy.seen.size, 0);
@@ -103,7 +104,7 @@ test('one roll per word: a missed word is never called, a noticed one only after
 
 test('after calling a word, a bot rests before it can call another', () => {
   const words = ['CAT', 'DOG'].map((w) => ({ ...move(w), shape: R.moveShape(move(w)) }));
-  for (const [lv, rest] of [['easy', 4000], ['normal', 3000], ['hard', 1500]]) {
+  for (const [lv, rest] of [['easy', 3700], ['normal', 3000], ['hard', 1890]]) {
     assert.equal(P[lv].rest, rest);
     const mem = { seen: new Map() };
     R.botStep(mem, words, P[lv], 0, () => 0);                    // both noticed at the start
@@ -123,7 +124,7 @@ test('after calling a word, a bot rests before it can call another', () => {
 
 test('a bot considers only a few of the words that just became possible; the rest go unnoticed', () => {
   const words = ['CAT', 'DOG', 'EMU', 'GNU', 'YAK', 'OWL', 'ELK', 'APE', 'BEE', 'COW', 'EEL', 'HEN', 'PIG', 'RAM', 'RAT'].map((w) => ({ ...move(w), shape: R.moveShape(move(w)) }));
-  for (const [lv, n] of [['easy', 4], ['normal', 7], ['hard', 10]]) {
+  for (const [lv, n] of [['easy', 5], ['normal', 7], ['hard', 9]]) {
     assert.equal(P[lv].consider, n);
     const mem = { seen: new Map() };
     R.botStep(mem, words, P[lv], 0, () => 0);                    // dice that always notice

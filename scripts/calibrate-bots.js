@@ -12,7 +12,7 @@ import { fit, monotone, pairs, START } from '../lib/elo.js';
 import { simulate } from './botsim.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const GRID = [0, 0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]; // includes easy (0.25), normal (0.5), hard (0.8)
+const GRID = [0, 0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1]; // includes easy (0.25), normal (0.5), hard (0.75)
 const OUT = path.join(ROOT, 'data', 'bot-elo.json');
 
 // A worker plays its share: mostly 2-bot games between nearby skills (far-apart games teach nothing:

@@ -391,6 +391,7 @@ function gameOver(room) {
     }
     return {
       seat: i + 1, userid: (!p.bot && p.userId) || null, is_bot: p.bot ? 1 : 0, bot_level: p.bot ? p.strength || 'normal' : null,
+      bot_skill: p.bot ? botProfileOf(p).skill : null,
       place: 1 + ps.filter((o) => pts(o) > pts(p)).length, score: pts(p), words_played: mine.length, longest_word: longestOf(p.words),
       left_early: p.left ? 1 : 0,
       best_steal_from: best ? JSON.stringify(best.o.from.map((f) => f.text)) : null, best_steal_word: best ? best.o.word : null, best_steal_swing: best ? best.sw : null,
@@ -403,7 +404,7 @@ function gameOver(room) {
       ...gameRow(room), ended_at: Date.now(), end_reason: g.endHow === 'timer' || g.endHow === 'manual' ? g.endHow : 'no_words',
       winner_userid: tie ? null : firsts[0] ? firsts[0].userid : null, is_tie: tie ? 1 : 0,
       words_played: made.length, longest_word: longestOf(ps.flatMap((p) => p.words)),
-    }, seats);
+    }, seats, botRating);
   } catch (e) { console.error('recording the game failed', e); }
   gameEvent(room, 'game_end', { userid: g.endHow === 'manual' ? g.endedBy || null : null });
 }
@@ -832,6 +833,11 @@ function status() {
 // ───────────────────────── word list changes made by hand (Vaibhav picks them from the undo/accept lists)
 // data/word-overrides.json: { "add": [words], "remove": [words], "allowSteals": ["RAIN>RAINS"], "blockSteals": ["COVE>COVER"] }
 R.applyOverrides(dict, R.loadOverrides(path.join(ROOT, 'data', 'word-overrides.json')));
+
+// ───────────────────────── ratings: a bot's fixed rating comes from its skill (or, for games stored before
+// skills were, its level); games from before ratings existed are rated on startup, oldest first
+const botRating = (skill, level) => R.botElo(typeof skill === 'number' ? skill : level || 'normal');
+if (store.needsRating()) console.log('Rated', store.rateAll(botRating), 'finished games');
 
 // ───────────────────────── clock: bots, auto-flip, absent flippers, old rooms
 setInterval(() => {

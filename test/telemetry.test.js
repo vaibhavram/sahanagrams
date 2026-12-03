@@ -124,6 +124,10 @@ test('a humans game: every word played, a steal, reject → approve → undo, so
 
   // ── dim_game_players
   const seats = rows('SELECT * FROM dim_game_players WHERE gameid = ? ORDER BY seat', gameid);
+  // ratings: every signed-in seat rated (they played each other), the guest isn't
+  assert.ok(seats.filter((x) => x.userid).every((x) => x.elo_before != null && x.elo_after != null), JSON.stringify(seats));
+  assert.equal(seats.find((x) => !x.userid).elo_after, null);
+  assert.ok(row('SELECT elo_games FROM dim_users WHERE userid = ?', ada.id).elo_games >= 1);
   assert.deepEqual(seats.map((x) => x.userid), [ada.id, bea.id, cy.id, null]);
   const [pa, pb, pc, pg] = seats;
   assert.deepEqual([pa.words_played, pa.score, pa.best_steal_word], [1, 0, null]); // her word was stolen

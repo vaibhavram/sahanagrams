@@ -12,6 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import * as R from './lib/rules.js';
 import { openStore, lineupOf } from './lib/store.js';
 import { badName, usernameProblem } from './lib/names.js';
+import { botSlots, BOT_NAMES } from './lib/botaccounts.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -333,7 +334,7 @@ function startGame(room) {
 }
 
 // ───────────────────────── game data (lib/store.js): dim_game_events, dim_games, dim_game_players, dim_users
-const uidOfPid = (room, pid) => { const p = people(room).find((x) => x.id === pid); return (p && !p.bot && p.userId) || null; };
+const uidOfPid = (room, pid) => { const p = people(room).find((x) => x.id === pid); return (p && p.userId) || null; }; // a bot account's too
 // one row of dim_game_events; logging never gets in the way of a game
 function gameEvent(room, name, f = {}) {
   const g = room.game;
@@ -343,7 +344,7 @@ function gameEvent(room, name, f = {}) {
 // a word played or turned down. who: the player; stolen: [{ pid, text }], the words it takes
 function wordEvent(room, name, who, word, stolen) {
   gameEvent(room, name, {
-    userid: (who && !who.bot && who.userId) || null, isBot: !!(who && who.bot), word,
+    userid: (who && who.userId) || null, isBot: !!(who && who.bot), word,
     source: stolen.length ? 'steal' : 'center_pool',
     sourceWords: stolen.length ? stolen.map((x) => x.text) : null,
     sourceOwners: stolen.length ? stolen.map((x) => uidOfPid(room, x.pid)) : null,
@@ -390,7 +391,7 @@ function gameOver(room) {
       if (!best || sw > best.sw) best = { o, sw };
     }
     return {
-      seat: i + 1, userid: (!p.bot && p.userId) || null, is_bot: p.bot ? 1 : 0, bot_level: p.bot ? p.strength || 'normal' : null,
+      seat: i + 1, userid: p.userId || null, is_bot: p.bot ? 1 : 0, bot_level: p.bot ? p.strength || 'normal' : null,
       bot_skill: p.bot ? botProfileOf(p).skill : null,
       place: 1 + ps.filter((o) => pts(o) > pts(p)).length, score: pts(p), words_played: mine.length, longest_word: longestOf(p.words),
       left_early: p.left ? 1 : 0,
@@ -837,6 +838,10 @@ R.applyOverrides(dict, R.loadOverrides(path.join(ROOT, 'data', 'word-overrides.j
 // ───────────────────────── ratings: a bot's fixed rating comes from its skill (or, for games stored before
 // skills were, its level); games from before ratings existed are rated on startup, oldest first
 const botRating = (skill, level) => R.botElo(typeof skill === 'number' ? skill : level || 'normal');
+// the rated bot accounts (lib/botaccounts.js): any that don't exist yet are made, each at the skill its
+// starting rating maps to; a bot in a room with a userId and a skill plays as that account
+const madeBots = store.ensureBots(botSlots().map((b) => ({ ...b, skill: R.skillForElo(b.elo) })), BOT_NAMES, (n) => !usernameProblem(n));
+if (madeBots) console.log('Made', madeBots, 'bot accounts');
 if (store.needsRating()) console.log('Rated', store.rateAll(botRating), 'finished games');
 
 // ───────────────────────── clock: bots, auto-flip, absent flippers, old rooms

@@ -75,3 +75,54 @@ test('a database from before ratings gets the new columns, and its old games are
   assert.equal(store.rateAll(botRating), 1);
   assert.equal(store.stats(a).rating, 1176); // lost to a Normal bot (no skill stored: rated by its level, 1200)
 });
+
+test('bot accounts: 2 at every 100 from 400 to 2400, made once, rated only against people', async () => {
+  const { botSlots, BOT_NAMES, botSub } = await import('../lib/botaccounts.js');
+  const { usernameProblem } = await import('../lib/names.js');
+  const store = fresh();
+  // a person already holds the first bot name: that bot takes the next one
+  const a = store.createUser('g-a', BOT_NAMES[0]).id;
+  const slots = botSlots().map((b) => ({ ...b, skill: (b.elo - 400) / 2000 }));
+  assert.equal(slots.length, 42);
+  assert.equal(store.ensureBots(slots, BOT_NAMES, (x) => !usernameProblem(x)), 42);
+  assert.equal(store.ensureBots(slots, BOT_NAMES), 0); // idempotent
+  const bots = store.bots();
+  assert.equal(bots.length, 42);
+  assert.deepEqual([...new Set(bots.map((b) => b.start))], Array.from({ length: 21 }, (_, i) => 400 + 100 * i));
+  assert.equal(new Set(bots.map((b) => b.username.toLowerCase())).size, 42);
+  assert.ok(!bots.some((b) => b.username === BOT_NAMES[0]));
+  for (const b of bots) { assert.equal(b.rating, b.start); assert.equal(b.games, 0); assert.equal(usernameProblem(b.username), ''); }
+  for (const n of BOT_NAMES) assert.equal(usernameProblem(n), '', n);
+  assert.equal(store.usernameTaken(bots[5].username), true); // nobody can sign up as one
+  assert.equal(store.report(30).users, 1); // bots aren't counted as users
+
+  const at = (elo, i = 0) => bots.filter((b) => b.start === elo)[i];
+  const rated = (id) => store.bots().find((b) => b.id === id);
+  // Ada (1200) beats the 1200 bot account: both move, the same amount
+  const b12 = at(1200);
+  game(store, [{ userid: a, score: 10 }, { userid: b12.id, is_bot: 1, bot_skill: b12.skill, score: 4 }]);
+  assert.equal(store.stats(a).rating, 1224);
+  assert.equal(rated(b12.id).rating, 1176);
+  assert.equal(rated(b12.id).games, 1);
+  // bot account vs bot account, and vs an unnamed bot: nothing moves, but the games are looked at
+  const b20 = at(2000), b4 = at(400);
+  game(store, [{ userid: b20.id, is_bot: 1, bot_skill: b20.skill, score: 1 }, { userid: b4.id, is_bot: 1, bot_skill: b4.skill, score: 30 },
+    { is_bot: 1, bot_level: 'normal', bot_skill: 0.5, score: 50 }], { lineup: 'bots' });
+  assert.equal(rated(b20.id).rating, 2000);
+  assert.equal(rated(b4.id).rating, 400);
+  assert.equal(store.needsRating(), false);
+  // Ada with two bot accounts: each bot's K goes on Ada alone, not on the other bot
+  const r0 = store.stats(a).rating;
+  game(store, [{ userid: a, score: 0 }, { userid: b20.id, is_bot: 1, bot_skill: b20.skill, score: 9 }, { userid: b4.id, is_bot: 1, bot_skill: b4.skill, score: 5 }]);
+  const e20 = E.expected(2000, r0), e4 = E.expected(400, r0);
+  assert.ok(Math.abs(rated(b20.id).rating - Math.round(2000 + 48 * (1 - e20))) <= 1);
+  assert.ok(Math.abs(rated(b4.id).rating - Math.round(400 + 48 * (1 - e4))) <= 1);
+  assert.ok(store.stats(a).rating < r0);
+  // a replay starts bots from their starting rating again and gets the same answer
+  const snap = store.bots().map((b) => [b.username, b.rating]);
+  store.rateAll(botRating);
+  assert.deepEqual(store.bots().map((b) => [b.username, b.rating]), snap);
+  assert.deepEqual(store.report(30).bots.map((b) => b.username).sort(), [b4.username, b12.username, b20.username].sort());
+  assert.ok(!store.report(30).ratings.some((r) => bots.some((b) => b.username === r.username)));
+  assert.equal(botSub('1100a'), 'bot:1100a');
+});

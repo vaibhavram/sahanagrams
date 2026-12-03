@@ -343,3 +343,13 @@ test('with several ways to make a word, the claimer gets the best one, in Vaibha
   const st3 = setup('GRAIN', { a: ['RAIN'], b: ['RAIN'] });
   assert.equal(claim(S(), st3, 'GRAIN', [st3.players[0].words[0].id], { pid: 'a' }).chosen[0].pid, 'a');
 });
+
+test('alternate spellings are blocked like related forms: CHIMERA → CHIMAERA, HONOR → HONOUR', () => {
+  for (const [from, add, to] of [['CHIMERA', 'A', 'CHIMAERA'], ['HONOR', 'U', 'HONOUR'], ['COLOR', 'U', 'COLOUR'], ['JUDGMENT', 'E', 'JUDGEMENT'], ['HONORS', 'U', 'HONOURS']]) {
+    const st = setup(add, { a: [from] });
+    assert.throws(() => claim(S(), st, to), /another form of/, `${from} → ${to}`);
+    assert.ok(claim(S({ blockRelated: false }), setup(add, { a: [from] }), to), `${from} → ${to} allowed with related forms off`);
+  }
+  // a genuinely different word still counts
+  assert.ok(claim(S(), setup('R', { a: ['COVE'] }), 'COVER'));
+});

@@ -17,6 +17,7 @@ A Bananagrams variant invented by Vaibhav and friends, named after their friend 
   - Of all the ways to make the word (middle tiles alone, or whole table words plus at least one middle tile), the server picks the one best for the claimer (Vaibhav, 2026-12-02; `bestWay` in `lib/rules.js`, the claimer's id comes in as `opts.pid`), in this order: 1. the fewest points of the claimer's own words used up; 2. the most points taken from other players, so stealing someone's RAIN for GRAIN beats taking G R A I N from the middle (this replaced "middle first, then the steal that takes the most table letters"); 3. taking from whoever's ahead (the highest total of the owners' scores, one per word taken): two players hold OOZE, someone says SNOOZE, the leader loses theirs; 4. at random. Bots don't go through this: they steal the word they noticed.
   - A steal can't just inflect the stolen word: no plurals or tenses (COVER → COVERED, SHIRK → SHIRKING, -ER/-EST comparatives).
   - A steal can't just make a related form: WORK → WORKER, KIND → KINDLY.
+  - Or an alternate spelling (Vaibhav, 2026-12-02): CHIMERA → CHIMAERA, HONOR → HONOUR, REALIZE → REALISE, with all their forms. Blocked by the related-forms setting: `build_words.py` writes each SCOWL spelling-variant block (lemmas listed together with variant markers) as a `~` group, 3,301 of them.
   - Adding letters that make a genuinely different word is fine: COVE → COVER.
 - The game ends when the bag is empty and nobody can make a word. The prototype checks this automatically and also has a manual "End it" button.
 
@@ -125,7 +126,7 @@ Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bo
 
 - `data/words.json`: `{"fam":[...]}`. Each entry is a space-separated group of lowercase words.
   - A plain entry or an entry starting with `*` is an inflection family, and its words are valid words. `*` marks common/everyday words.
-  - An entry starting with `~` is a derivation group, used only to block related-form steals. It doesn't add valid words.
+  - An entry starting with `~` is a derivation group, or a group of spelling variants (HONOR/HONOUR), used only to block related-form steals. It doesn't add valid words.
   - Two words are "related" if they share an inflection family (blocked when "plurals/tenses" is on) or a `~` group (blocked when "related forms" is on).
 - In memory (`buildDict` in `lib/rules.js`) the list is kept compact because it's most of the server's memory: words sorted A→Z and found by binary search, letter counts and letter bitmasks in typed arrays, and each word's families as a slice of one `Int32Array`. Searches go longest first and skip words too long to make, so the per-flip missed-word search takes a few ms. Moving to this (2026-11-29) took the list from about 55 MB to about 7 MB of JS heap.
 - `scripts/build_words.py` regenerates the file. Usage: `python3 scripts/build_words.py <scowl-pre.txt> <english-wordnet/src/yaml> <out.json>`.

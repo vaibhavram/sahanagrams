@@ -4,7 +4,8 @@
 # Output: {"fam": [...]} where each entry is a space-separated group of lowercase words:
 #   "*word words ..."  an inflection family on the everyday list
 #   "word words ..."   an inflection family on the full list only
-#   "~word words ..."  a derivation group (WORK/WORKER), used only to block related-form steals
+#   "~word words ..."  a derivation group (WORK/WORKER), used only to block related-form steals. Spelling
+#                      variants (HONOR/HONOUR, CHIMERA/CHIMAERA) are groups like these too (Vaibhav, 2026-12-02)
 #
 # scowl-pre.txt format (see the README of https://github.com/en-wl/wordlist), one lemma per line:
 #   SIZES: [VARIANT-INFO: ]LEMMA [<POS>] [{defn note}] [(usage note)][: ENTRY, ENTRY...] [# comment]
@@ -61,10 +62,18 @@ def derived_words(entry):
 
 fams, famlvl, extras = {}, {}, {}
 lemma, by_marker = None, {}
+# spelling variants: SCOWL puts a word's spellings in one block, each line marked with its variant info
+# (A Cv DV: honor / B C D: honour). Two or more kept lemmas in a block are spellings of one word.
+variant_sets, block = [], set()
+def end_block():
+    global block
+    if len(block) > 1: variant_sets.append(block)
+    block = set()
 for raw in open(src, encoding='utf-8'):
     line = re.sub(r'\s+#.*$', '', raw.rstrip('\n'))
     if not line.strip() or line.startswith('#'):
         lemma, by_marker = None, {}
+        end_block()
         continue
     if ': ' not in line: continue
     head, rest = line.split(': ', 1)
@@ -93,6 +102,7 @@ for raw in open(src, encoding='utf-8'):
     if 'offensive' in usage: continue                # slurs: in neither list
     if us_lv > ACCEPTABLE or 'vulgar' in usage:      # British-only spellings, vulgar words: full list only
         lv = max(lv, EVERYDAY_MAX + 1)
+    if marker is not None and word != '-': block.add(lemma)
     f = fams.setdefault(lemma, set())
     x = extras.setdefault(lemma, set())
     famlvl[lemma] = min(famlvl.get(lemma, 999), lv)
@@ -134,7 +144,15 @@ for fn in glob.glob(wn_dir + '/entries-*.yaml'):
                     T = key.split('%')[0].lower()
                     if re.fullmatch(r'[a-z]+', T) and T != L:
                         deriv.setdefault(L, set()).add(T)
+end_block()
 groups = set()
+# spelling variants block each other like related forms: all their forms in one group
+for vs in variant_sets:
+    ws = set()
+    for l in vs:
+        if l in fams: ws |= fams[l]
+    if len([l for l in vs if l in fams and fams[l]]) > 1: groups.add(tuple(sorted(ws)))
+nvariant = len(groups)
 for L, Ts in deriv.items():
     if L not in fams: continue
     for T in Ts:
@@ -147,4 +165,4 @@ for l, ws in sorted(fams.items()):
     if extras[l]: lines.append(' '.join(sorted(ws | extras[l])))
 lines += ['~' + ' '.join(g) for g in sorted(groups)]
 json.dump({"source": "ESDB/SCOWL (en-wl/wordlist) + Open English WordNet derivations", "fam": lines}, open(out, 'w'), separators=(',', ':'))
-print(len(fams), 'families,', sum(1 for l in fams if famlvl[l] <= EVERYDAY_MAX), 'everyday,', len(groups), 'derivation groups,', len(w2l), 'words')
+print(len(fams), 'families,', sum(1 for l in fams if famlvl[l] <= EVERYDAY_MAX), 'everyday,', len(groups), 'derivation groups (', nvariant, 'of them spelling variants),', len(w2l), 'words')

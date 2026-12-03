@@ -25,21 +25,23 @@ test('rating maths: bots never move, leaving early loses to everyone, newcomers 
   assert.ok(Math.abs(out[0] - 1216) < 1e-9);
   const left = E.rate([{ rating: 1200, score: -Infinity, k: 32 }, { rating: 1200, score: 0, k: 32 }]);
   assert.ok(left[0] < 1200 && left[1] > 1200);
-  assert.equal(E.kFor(0), 48);
-  assert.equal(E.kFor(E.PROVISIONAL), 24);
+  assert.equal(E.kFor(0), 128);
+  assert.equal(E.kFor(E.PROVISIONAL), 32);
+  assert.equal(E.kForBot(0), 48);
+  assert.equal(E.kForBot(E.PROVISIONAL), 24);
 });
 
 test('finished games rate signed-in players; guests and abandoned games don’t count; a replay gives the same ratings', () => {
   const store = fresh();
   const a = store.createUser('g-a', 'Ada').id, b = store.createUser('g-b', 'Bea').id;
-  // Ada beats a Normal bot: up from 1200 by 48 × (1 − 0.5)
+  // Ada beats a Normal bot: up from 1200 by 128 × (1 − 0.5)
   game(store, [{ userid: a, score: 10 }, { is_bot: 1, bot_level: 'normal', bot_skill: 0.5, score: 3 }]);
-  assert.equal(store.stats(a).rating, 1224);
+  assert.equal(store.stats(a).rating, 1264);
   assert.equal(store.stats(a).rated_games, 1);
   // a guest doesn't count: Ada vs Bea only (Bea new at 1200, Ada 1224); Bea wins
   game(store, [{ userid: a, score: 2 }, { userid: b, score: 9 }, { score: 20 }]);
   const ra = store.stats(a).rating, rb = store.stats(b).rating;
-  assert.ok(rb > 1200 && ra < 1224, `${ra} ${rb}`);
+  assert.ok(rb > 1200 && ra < 1264, `${ra} ${rb}`);
   // a game with only a guest and one person: not rated
   game(store, [{ userid: a, score: 5 }, { score: 1 }]);
   assert.equal(store.stats(a).rated_games, 2);
@@ -73,7 +75,7 @@ test('a database from before ratings gets the new columns, and its old games are
   db.close();
   assert.equal(store.needsRating(), true);
   assert.equal(store.rateAll(botRating), 1);
-  assert.equal(store.stats(a).rating, 1176); // lost to a Normal bot (no skill stored: rated by its level, 1200)
+  assert.equal(store.stats(a).rating, 1136); // lost to a Normal bot (no skill stored: rated by its level, 1200)
 });
 
 test('bot accounts: 2 at every 100 from 400 to 2400, made once, rated only against people', async () => {
@@ -98,10 +100,10 @@ test('bot accounts: 2 at every 100 from 400 to 2400, made once, rated only again
 
   const at = (elo, i = 0) => bots.filter((b) => b.start === elo)[i];
   const rated = (id) => store.bots().find((b) => b.id === id);
-  // Ada (1200) beats the 1200 bot account: both move, the same amount
+  // Ada (1200) beats the 1200 bot account: she moves by her K (128), the bot by its smaller one (48)
   const b12 = at(1200);
   game(store, [{ userid: a, score: 10 }, { userid: b12.id, is_bot: 1, bot_skill: b12.skill, score: 4 }]);
-  assert.equal(store.stats(a).rating, 1224);
+  assert.equal(store.stats(a).rating, 1264);
   assert.equal(rated(b12.id).rating, 1176);
   assert.equal(rated(b12.id).games, 1);
   // bot account vs bot account, and vs an unnamed bot: nothing moves, but the games are looked at
@@ -141,4 +143,12 @@ test('bot accounts’ seats from before have their stray level cleared on startu
   store = openStore(file);
   const levels = store.db.prepare('SELECT bot_level FROM dim_game_players WHERE gameid = ? ORDER BY seat').all(id).map((r) => r.bot_level);
   assert.deepEqual(levels, [null, null, 'hard']); // an unnamed bot keeps its level
+});
+
+test('the rating formula’s version is kept with the data, so a new one can be replayed', () => {
+  const store = fresh();
+  assert.equal(store.meta('elo_version'), null);
+  store.setMeta('elo_version', E.ELO_VERSION);
+  store.setMeta('elo_version', E.ELO_VERSION);
+  assert.equal(store.meta('elo_version'), E.ELO_VERSION);
 });

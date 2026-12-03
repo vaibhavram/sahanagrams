@@ -13,6 +13,7 @@ import * as R from './lib/rules.js';
 import { openStore, lineupOf } from './lib/store.js';
 import { badName, usernameProblem } from './lib/names.js';
 import { botSlots, BOT_NAMES } from './lib/botaccounts.js';
+import { ELO_VERSION } from './lib/elo.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -931,7 +932,11 @@ const botRating = (skill, level) => R.botElo(typeof skill === 'number' ? skill :
 // starting rating maps to; a bot in a room with a userId and a skill plays as that account
 const madeBots = store.ensureBots(botSlots().map((b) => ({ ...b, skill: R.skillForElo(b.elo) })), BOT_NAMES, (n) => !usernameProblem(n));
 if (madeBots) console.log('Made', madeBots, 'bot accounts');
-if (store.needsRating()) console.log('Rated', store.rateAll(botRating), 'finished games');
+// a new rating formula (ELO_VERSION) replays every game with it
+if (store.needsRating() || store.meta('elo_version') !== ELO_VERSION) {
+  console.log('Rated', store.rateAll(botRating), 'finished games with', ELO_VERSION);
+  store.setMeta('elo_version', ELO_VERSION);
+}
 
 // ───────────────────────── clock: bots, auto-flip, absent flippers, old rooms
 setInterval(() => {

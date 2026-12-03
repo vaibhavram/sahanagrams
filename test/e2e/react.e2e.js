@@ -26,7 +26,7 @@ test('reacting to a word: the + on hover, the picker, pills everyone sees, and p
     // the picker: three emoji; picking one closes it and adds a pill for everyone; the word isn't selected for a steal
     await me.click('.react-add');
     await me.waitForSelector('.react-pick');
-    assert.deepEqual(await me.$$eval('.react-pick button', (b) => b.map((x) => x.getAttribute('aria-label'))), ['Applause', 'Wow', 'Love']);
+    assert.deepEqual(await me.$$eval('.react-pick button', (b) => b.map((x) => x.getAttribute('aria-label'))), ['Applause', 'Wow', 'Love', 'Angry']);
     await me.click('.react-pick [aria-label=Applause]');
     await me.waitForFunction(() => !document.querySelector('.react-pick'));
     await waitText(me, '.react-pill', /👏1/);

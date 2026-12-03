@@ -171,7 +171,7 @@ const isWatcher = (room, pid) => room.watchers.some((w) => w.id === pid);
 // so only watchers' copy carries them during play.
 // Emoji reactions to words (Vaibhav, 2026-12-02): g.reacts = { wid: { clap|wow|heart: [pid, ...] } }.
 // Kept by word id, so a word that comes back after an undo keeps its reactions; a new word starts with none.
-const REACTS = ['clap', 'wow', 'heart'];
+const REACTS = ['clap', 'wow', 'heart', 'angry'];
 function reactsOnTable(room) {
   const g = room.game, out = {};
   if (!g || !g.reacts) return out;

@@ -945,7 +945,7 @@ function Game({ room, act, watching, isHost }) {
 }
 
 // The reactions anyone can add to a word: [key the server knows, emoji, name for screen readers]
-const REACT_EMOJI = [['clap', '👏', 'Applause'], ['wow', '😮', 'Wow'], ['heart', '❤️', 'Love']];
+const REACT_EMOJI = [['clap', '👏', 'Applause'], ['wow', '😮', 'Wow'], ['heart', '❤️', 'Love'], ['angry', '😠', 'Angry']];
 
 // Picks the biggest word-tile size at which every player's words fit without scrolling.
 // Set on the element directly (Preact leaves it alone, since the className it renders never changes).

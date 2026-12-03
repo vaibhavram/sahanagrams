@@ -11,9 +11,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('a restart mid-game: pages are told, the game is saved, and the downtime doesn’t eat the end clock', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-deploy-'));
-  let s1 = await startServer({ STATE_DIR: dir });
+  const s1 = await startServer({ STATE_DIR: dir });
+  let s2 = null;
+  try {
   const post = api(s1.base);
-  const a = await post('create', { name: 'Ana', settings: { bag: 'half', endAfter: 30 } });
+  const a = await post('create', { name: 'Ana', settings: { bag: 'half' } });
   const b = await post('join', { name: 'Bo', code: a.code });
   await post('start', { code: a.code, token: a.token });
 
@@ -31,10 +33,10 @@ test('a restart mid-game: pages are told, the game is saved, and the downtime do
   await sleep(200);
   assert.equal((await (await fetch(s1.base + '/status')).json()).games, 0, 'nobody connected: not counted');
 
-  // empty the bag: the 30 s end clock starts
+  // empty the bag: the 10 s end clock starts
   await flipAll(post, a.code, [a.token, b.token]);
   const e1 = (await stateOf(s1.base)(a.code, a.token)).game.endsIn;
-  assert.ok(e1 > 25000 && e1 <= 30000, String(e1));
+  assert.ok(e1 > 7000 && e1 <= 10000, String(e1));
   const t1 = Date.now();
 
   // a page connected when the server stops is told it's restarting, after hello with the version
@@ -49,12 +51,11 @@ test('a restart mid-game: pages are told, the game is saved, and the downtime do
 
   // down for 2.5 s, then back with the same saved state
   await sleep(2500);
-  const s2 = await startServer({ STATE_DIR: dir });
-  try {
-    const e2 = (await stateOf(s2.base)(a.code, a.token)).game.endsIn;
-    const up = Date.now() - t1;
-    // without the pause the clock would have lost the whole time (e1 - up); it only lost the time it was up
-    assert.ok(e2 > e1 - up + 2000, `endsIn ${e1} → ${e2} after ${up} ms`);
-    assert.ok(e2 <= e1);
-  } finally { s2.stop(); }
+  s2 = await startServer({ STATE_DIR: dir });
+  const e2 = (await stateOf(s2.base)(a.code, a.token)).game.endsIn;
+  const up = Date.now() - t1;
+  // without the pause the clock would have lost the whole time (e1 - up); it only lost the time it was up
+  assert.ok(e2 > e1 - up + 2000, `endsIn ${e1} → ${e2} after ${up} ms`);
+  assert.ok(e2 <= e1);
+  } finally { s1.stop(); if (s2) s2.stop(); }
 });

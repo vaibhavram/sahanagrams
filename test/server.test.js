@@ -210,7 +210,7 @@ test('six seats; anyone past that watches', async () => {
 });
 
 test('a word the list turns down shows in the play by play, and can be accepted while paused', async () => {
-  const a = await post('create', { name: 'Host', settings: { bag: 'half', minLen: 3 } });
+  const a = await post('create', { name: 'Host', settings: { bag: 'half' } });
   const b = await post('join', { name: 'Guest', code: a.code });
   await post('start', { code: a.code, token: a.token });
   for (let i = 0; i < 5; i++) await post('flip', { code: a.code, token: (await state(a.code, a.token)).game.flipper === (await state(a.code, a.token)).me ? a.token : b.token });

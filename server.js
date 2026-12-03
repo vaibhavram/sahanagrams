@@ -108,7 +108,7 @@ for (const r of rooms.values()) {
   r.kicked ||= [];
   if (r.game && !r.game.id) r.game.id = newGameId(); // games saved before game ids existed
   if (r.game && r.game.over) r.game.recorded = true; // finished before results were recorded
-  r.settings.endAfter ||= R.DEFAULT_SETTINGS.endAfter; // rooms saved before the setting existed
+  r.settings = R.cleanSettings(r.settings, r.settings); // the fixed rules, whatever the room was saved with
   for (const p of r.players) p.offSince = Date.now(); // nobody is connected yet
   // time the server was down (a deploy) counts like a pause: the end clock, auto-flip and bots
   // carry on where they were instead of firing the moment it's back
@@ -607,15 +607,17 @@ const ACTIONS = {
     catch (e) {
       if (!(e instanceof R.RuleError)) throw e;
       // not in the word list, but otherwise a fine move: log it so the players can accept it
-      if (e.notWord) {
-        let ok = null;
-        try { ok = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected, { anyWord: true, pid: me.id }); } catch {}
-        if (ok) {
-          R.noteRejected(room.game, me.id, me.name, ok);
-          wordEvent(room, 'word_rejected', me, ok.word, ok.chosen.map((c) => ({ pid: c.pid, text: c.w.text })));
-          changed(room);
-          fail(e.message + ' If everyone agrees it’s a word, pause and accept it.');
-        }
+      // turned down only by the word list or the steal rules, but otherwise a fine move: log it in the
+      // play by play so the players can accept it
+      let rej = null, why = 'list', note;
+      if (e.notWord) { try { rej = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected, { anyWord: true, ignoreForm: true, pid: me.id }); } catch {} }
+      else if (e.form) { rej = e.claim; why = 'form'; note = e.note; }
+      if (rej) {
+        R.noteRejected(room.game, me.id, me.name, rej, why, note);
+        const from = rej.chosen.map((c) => ({ pid: c.pid, text: c.w.text }));
+        wordEvent(room, 'word_rejected', me, rej.word, from);
+        changed(room);
+        fail(e.message + (why === 'form' ? ' If everyone agrees it should count, pause and accept it.' : ' If everyone agrees it’s a word, pause and accept it.'));
       }
       fail(e.message);
     }
@@ -648,7 +650,7 @@ const ACTIONS = {
     changed(room);
   },
 
-  // while paused, count a word that was turned down for not being in the word list
+  // while paused, count a guess that was turned down by the word list or the steal rules
   accept(b) {
     const { room, me } = player(b);
     needGame(room);
@@ -761,7 +763,7 @@ const ACTIONS = {
         code: r.code, host: host ? host.name : '', phase: r.phase,
         players: ps.map((p) => p.name), bots: ps.filter((p) => p.bot).length, seats: MAX_PLAYERS, watchers: r.watchers.length,
         open: r.phase === 'lobby' && ps.length < MAX_PLAYERS,
-        settings: { wordList: r.settings.wordList, minLen: r.settings.minLen, bag: r.settings.bag },
+        settings: { bag: r.settings.bag, autoFlip: r.settings.autoFlip },
       });
     }
     list.sort((a, b) => b.open - a.open || b.players.length - a.players.length);
@@ -823,6 +825,10 @@ function status() {
   }
   return { version: APP_VERSION, games, players, lobbies };
 }
+
+// ───────────────────────── word list changes made by hand (Vaibhav picks them from the undo/accept lists)
+// data/word-overrides.json: { "add": [words], "remove": [words], "allowSteals": ["RAIN>RAINS"], "blockSteals": ["COVE>COVER"] }
+R.applyOverrides(dict, R.loadOverrides(path.join(ROOT, 'data', 'word-overrides.json')));
 
 // ───────────────────────── clock: bots, auto-flip, absent flippers, old rooms
 setInterval(() => {

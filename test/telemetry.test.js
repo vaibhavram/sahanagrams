@@ -118,7 +118,7 @@ test('a humans game: every word played, a steal, reject → approve → undo, so
   const g = row('SELECT * FROM dim_games WHERE gameid = ?', gameid);
   assert.deepEqual(
     [g.lineup, g.end_reason, g.is_public, g.host_userid, g.word_list, g.min_word_length, g.bag, g.num_players, g.num_signed_in, g.num_guests, g.num_bots, g.words_played],
-    ['humans', how, 0, ada.id, 'full', 3, 'half', 4, 3, 1, 0, 2], // the approved word was undone, so 2 words count
+    ['humans', how, 0, ada.id, 'everyday', 3, 'half', 4, 3, 1, 0, 2], // the approved word was undone, so 2 words count
   );
   assert.ok(g.ended_at >= g.started_at);
 

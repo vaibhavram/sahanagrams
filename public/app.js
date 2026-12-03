@@ -9,7 +9,7 @@ const ls = {
 const tokKey = (code) => 'sg:tok:' + code;
 const FULL = { A:13,B:3,C:3,D:6,E:18,F:3,G:4,H:3,I:12,J:2,K:2,L:5,M:3,N:8,O:11,P:3,Q:2,R:9,S:6,T:9,U:6,V:3,W:3,X:2,Y:3,Z:2 };
 const bagSize = (bag) => Object.values(FULL).reduce((a, n) => a + (bag === 'half' ? Math.max(1, Math.round(n / 2)) : n), 0);
-const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, bag: 'full', autoFlip: 10, endAfter: 10 };
+const DEFAULTS = { bag: 'full', autoFlip: 10 }; // the only host settings; the rest of the rules are fixed (lib/rules.js FIXED_RULES)
 const MAX_SEATS = 6; // matches MAX_PLAYERS on the server
 const ROT = [-4, 3, -2, 4, -3, 2, -4, 3, -2, 4, -3];
 const score = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
@@ -321,7 +321,7 @@ function OpenGames({ signedIn, canSignIn, onSignIn, onPick }) {
     load();
     return () => { dead = true; clearTimeout(t); };
   }, []);
-  const brief = (r) => [r.settings.wordList === 'full' ? 'Full word list' : 'Everyday words', r.settings.minLen + '+ letters', r.settings.bag === 'half' ? 'Half bag' : 'Full bag'].join(' · ');
+  const brief = (r) => [r.settings.bag === 'half' ? 'Half bag' : 'Full bag', r.settings.autoFlip ? 'Auto-flip ' + r.settings.autoFlip + 's' : 'No auto-flip'].join(' · ');
   return html`<section class="card open-games" aria-labelledby="open-h">
     <h2 id="open-h">Open games</h2>
     ${list === null ? html`<p class="note">Looking for games…</p>`
@@ -365,19 +365,6 @@ function Settings({ s, set, label, onBack, onSave, signedIn }) {
           desc=${signedIn || s.public ? 'Listed on the home page for anyone to join' : 'Sign in to start a public game'} onPick=${() => up({ public: true })} />
       </div>
     </fieldset>
-    <fieldset><legend>Words allowed</legend>
-      ${o('words', 'wordList', 'everyday', 'Everyday words', 'Words most people know. Good for casual games.', true)}
-      ${o('words', 'wordList', 'full', 'Full word list', 'Includes obscure and Scrabble-style words like QOPH, XYST and AALII.', true)}
-    </fieldset>
-    <fieldset><legend>Shortest word</legend>
-      <div class="opts">${[3, 4, 5].map((n) => o('minlen', 'minLen', n, n + ' letters'))}</div>
-    </fieldset>
-    <fieldset style="gap:10px"><legend>Stealing</legend>
-      <label class="check"><input type="checkbox" checked=${s.blockInfl} onChange=${() => up({ blockInfl: !s.blockInfl })} />
-        <span><b>No plurals or tenses</b> <span class="ex">COVER → COVERED, SHIRK → SHIRKING</span></span></label>
-      <label class="check"><input type="checkbox" checked=${s.blockRelated} onChange=${() => up({ blockRelated: !s.blockRelated })} />
-        <span><b>No related forms</b> <span class="ex">WORK → WORKER, KIND → KINDLY</span></span></label>
-    </fieldset>
     <fieldset><legend>Bag</legend>
       <div class="opts">
         ${o('bag', 'bag', 'full', 'Full bag · ' + bagSize('full') + ' tiles')}
@@ -386,9 +373,6 @@ function Settings({ s, set, label, onBack, onSave, signedIn }) {
     </fieldset>
     <fieldset><legend>If the flipper stalls, flip for them after</legend>
       <div class="opts">${[[0, 'Never'], [10, '10 seconds'], [30, '30 seconds']].map(([n, l]) => o('autoflip', 'autoFlip', n, l))}</div>
-    </fieldset>
-    <fieldset><legend>End the game this long after the last tile is flipped</legend>
-      <div class="opts">${[10, 20, 30].map((n) => o('endafter', 'endAfter', n, n + ' seconds'))}</div>
     </fieldset>
     <div class="actions">
       <button type="button" class="btn" onClick=${onBack}>Back</button>
@@ -400,14 +384,8 @@ function Settings({ s, set, label, onBack, onSave, signedIn }) {
 function settingLines(s, hasBots) {
   const lines = [
     s.public ? 'Public: listed on the home page for anyone to join' : 'Private: only people with the code or link can join',
-    s.wordList === 'full' ? 'Full word list, obscure words welcome' : 'Everyday words only',
-    'Words of ' + s.minLen + '+ letters',
-    s.blockInfl && s.blockRelated ? 'Steals can’t just add a plural, tense or related form'
-      : s.blockInfl ? 'Steals can’t just add a plural or tense'
-      : s.blockRelated ? 'Steals can’t make a related form like WORK → WORKER' : 'Any steal that makes a real word counts',
     (s.bag === 'half' ? 'Half bag, ' : 'Full bag, ') + bagSize(s.bag) + ' tiles',
     s.autoFlip ? 'Auto-flip after ' + s.autoFlip + ' seconds' : 'No auto-flip',
-    'Ends ' + (s.endAfter || 10) + ' seconds after the last tile is flipped',
   ];
   return lines;
 }

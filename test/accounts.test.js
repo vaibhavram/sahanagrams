@@ -65,7 +65,7 @@ test('guest names can’t be offensive or someone’s username', async () => {
 test('public rooms: only signed-in people start them; listed while the host is here', async () => {
   const host = await account('Mira');
   assert.equal((await guest('create', { name: 'Ana', settings: { public: true } })).status, 403);
-  const pub = await host('create', { settings: { public: true, wordList: 'everyday' } });
+  const pub = await host('create', { settings: { public: true, bag: 'half' } });
   const priv = await host('create', { settings: {} });
   const list = async () => (await guest('publicRooms', {})).rooms.map((r) => r.code);
   assert.ok(!(await list()).includes(pub.code), 'host not here yet');
@@ -75,7 +75,7 @@ test('public rooms: only signed-in people start them; listed while the host is h
   let rooms = (await guest('publicRooms', {})).rooms;
   const r = rooms.find((x) => x.code === pub.code);
   assert.ok(r, JSON.stringify(rooms));
-  assert.deepEqual([r.host, r.phase, r.open, r.players, r.settings.wordList], ['Mira', 'lobby', true, ['Mira'], 'everyday']);
+  assert.deepEqual([r.host, r.phase, r.open, r.players, r.settings.bag], ['Mira', 'lobby', true, ['Mira'], 'half']);
   assert.ok(!(await list()).includes(priv.code), 'private rooms are never listed');
   // a guest joins from the list; once it starts, it's listed as playing (join → watch)
   const g = await guest('join', { name: 'Ana', code: pub.code, via: 'public' });

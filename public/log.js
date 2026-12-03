@@ -8,7 +8,8 @@ export function logText(e, me) {
     if (s.pid === me) return 'your ' + s.text;
     return s.name + '’s ' + s.text;
   });
-  if (e.t === 'rejected') return who + ' tried ' + (parts.length ? parts.join(' + ') + ' → ' : '') + e.word + (e.wasUndone ? ': undone earlier in this game' : ': not in the word list');
+  if (e.t === 'rejected') return who + ' tried ' + (parts.length ? parts.join(' + ') + ' → ' : '') + e.word
+    + (e.why === 'form' ? ': ' + (e.note || 'just another form') : e.wasUndone ? ': undone earlier in this game' : ': not in the word list');
   if (!e.stolen.length) return `${who} grabbed ${e.word} from the middle (+${e.pts})`;
   // only their own words: that's extending, not stealing
   if (e.stolen.every((s) => s.pid === e.pid)) return who + ' extended ' + e.stolen.map((s) => s.text).join(' + ') + ' into ' + e.word + ` (+${e.pts})`;

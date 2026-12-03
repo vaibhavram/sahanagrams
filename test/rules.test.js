@@ -50,7 +50,7 @@ test('a word from the pool scores length - 2 and moves to the claimer, who flips
 
 test('minimum length, word list and missing letters', () => {
   assert.throws(() => claim(S(), setup('AT'), 'AT'), /at least 3/);
-  assert.throws(() => claim(S({ minLen: 4 }), setup('CAT'), 'CAT'), /at least 4/);
+  assert.equal(S({ minLen: 5, wordList: 'full', blockInfl: false, endAfter: 30 }).minLen, 3); // fixed rules: old settings are ignored
   assert.throws(() => claim(S(), setup('XQZ'), 'XQZ'), /isn’t in the word list/);
   assert.throws(() => claim(S(), setup('CA'), 'CAT'), /missing T/);
 });
@@ -68,15 +68,19 @@ test('steals take whole words and must add a pool tile', () => {
   assert.throws(() => claim(S(), st3, 'CASTS', [st3.wid('CARTS')]), /every letter of CARTS/);
 });
 
-test('no plurals, tenses or related forms when those settings are on (tapped or not)', () => {
+test('no plurals, tenses or related forms (tapped or not); the error carries the claim so it can be logged and accepted', () => {
   const cases = [['COVER', 'ED', 'COVERED'], ['SHIRK', 'ING', 'SHIRKING'], ['WORK', 'ER', 'WORKER'], ['KIND', 'LY', 'KINDLY'], ['CAT', 'S', 'CATS']];
   for (const [from, add, to] of cases) {
     const st = setup(add, { a: [from] });
     assert.throws(() => claim(S(), st, to, [st.wid(from)]), /another form of/, `${from} → ${to} tapped`);
-    assert.throws(() => claim(S(), st, to), /another form of/, `${from} → ${to} untapped`);
-    const off = setup(add, { a: [from] });
-    assert.ok(claim(S({ blockInfl: false, blockRelated: false }), off, to, [off.wid(from)]), `${from} → ${to} allowed when rules are off`);
-    assert.ok(claim(S({ blockInfl: false, blockRelated: false }), off, to), `${from} → ${to} allowed untapped when rules are off`);
+    let err;
+    try { claim(S(), st, to); } catch (e) { err = e; }
+    assert.ok(err && err.form, `${from} → ${to} untapped`);
+    assert.equal(err.note, 'just another form of ' + from);
+    assert.deepEqual([err.claim.word, err.claim.chosen.map((c) => c.w.text)], [to, [from]]);
+    // accepted in this game: that steal counts for the rest of the game
+    st.g.allowedPairs = [R.pairKey([from], to)];
+    assert.ok(claim(S(), st, to), `${from} → ${to} once accepted`);
   }
 });
 
@@ -145,27 +149,40 @@ test('nothing can be flipped or claimed while paused', () => {
   assert.throws(() => R.flip(st.g), /paused/);
 });
 
-test('word list: spelling variants, homographs and rare plurals parse correctly', () => {
-  const full = S(), everyday = S({ wordList: 'everyday' });
+test('word list: one list, the everyday one; spelling variants, homographs and rare plurals parse correctly', () => {
+  const s = S();
   // words SCOWL tags by region/variant, or with definition notes, were once dropped
-  for (const w of ['DIE', 'DIES', 'DIED', 'DICE', 'COLOR', 'GRAY', 'GREY', 'OKAY', 'DONUT', 'KETCHUP', 'JUDGMENT', 'FAVOR', 'WAS'])
-    assert.ok(R.isWord(dict, everyday, w), w);
-  // British spellings and rare plurals: full list only
-  for (const w of ['COLOUR', 'ABANDONMENTS', 'IRES']) { assert.ok(R.isWord(dict, full, w), w); assert.ok(!R.isWord(dict, everyday, w), w); }
-  // possessives and glued-together variants were once turned into "words"
-  for (const w of ['CHILDS', 'CHILDRENS', 'PAIRSPAIR', 'BEGOTBEGAT', 'AUTHORITYS']) assert.ok(!R.isWord(dict, full, w), w);
-  // Roman numerals aren't words; real words made of the same letters still are
-  for (const w of ['XXIII', 'XIV', 'VIII', 'LXIV', 'XXX', 'III', 'CLXVII']) assert.ok(!R.isWord(dict, full, w), w);
-  for (const w of ['NTH', 'PSST', 'PWN', 'PWNS']) assert.ok(!R.isWord(dict, full, w), w); // taken out by hand
-  for (const w of ['DADO', 'DADOS', 'DADOES']) { assert.ok(R.isWord(dict, full, w), w); assert.ok(!R.isWord(dict, everyday, w), w); } // full list only, by hand
-  for (const w of ['MIX', 'MIXED', 'MMM', 'CIVIL', 'VIVID', 'MILD', 'MIMIC', 'DID']) assert.ok(R.isWord(dict, full, w), w);
-  assert.ok(R.related(dict, full, 'DIE', 'DIED'));
-  assert.ok(!R.related(dict, full, 'COME', 'INCOME'));
+  for (const w of ['DIE', 'DIES', 'DIED', 'DICE', 'COLOR', 'GRAY', 'GREY', 'OKAY', 'DONUT', 'KETCHUP', 'JUDGMENT', 'FAVOR', 'WAS', 'MIX', 'MIXED', 'CIVIL', 'VIVID', 'MILD', 'MIMIC', 'DID'])
+    assert.ok(R.isWord(dict, s, w), w);
+  // British spellings, rare plurals, obscure words and ones taken out by hand aren't words any more
+  for (const w of ['COLOUR', 'ABANDONMENTS', 'IRES', 'AALII', 'QOPH', 'DADO', 'NTH', 'PSST', 'PWN']) assert.ok(!R.isWord(dict, s, w), w);
+  // possessives, glued-together variants and Roman numerals were never words
+  for (const w of ['CHILDS', 'CHILDRENS', 'PAIRSPAIR', 'AUTHORITYS', 'XXIII', 'XIV', 'VIII', 'LXIV']) assert.ok(!R.isWord(dict, s, w), w);
+  assert.ok(R.related(dict, s, 'DIE', 'DIED'));
+  assert.ok(!R.related(dict, s, 'COME', 'INCOME'));
+  assert.throws(() => claim(s, setup('AALII'), 'AALII'), /isn’t in the word list/);
 });
 
-test('everyday list rejects obscure words', () => {
-  assert.ok(claim(S(), setup('AALII'), 'AALII'));
-  assert.throws(() => claim(S({ wordList: 'everyday' }), setup('AALII'), 'AALII'), /everyday/);
+test('changes made by hand: words added and removed, steals allowed and blocked', () => {
+  const L = dict.overrides;
+  try {
+    // ZEN added: it counts; CAT removed: it doesn't, and bots and the end check skip it
+    L.add.add('ZEN'); L.remove.add('CAT');
+    assert.ok(claim(S(), setup('ZEN'), 'ZEN'));
+    assert.throws(() => claim(S(), setup('CAT'), 'CAT'), /isn’t in the word list/);
+    { const st = setup('CAT'); assert.ok(!R.scan(dict, S(), st.g, st.players, { limit: 50 }).some((m) => m.word === 'CAT')); }
+    // a steal allowed: RAIN → RAINS counts although it's a plural; a word the list lacks counts through an allowed steal
+    L.allowPair.add('RAIN>RAINS'); L.allowPair.add('COVE>COVEZ');
+    assert.ok(claim(S(), setup('S', { b: ['RAIN'] }), 'RAINS'));
+    assert.deepEqual(claim(S(), setup('Z', { b: ['COVE'] }), 'COVEZ').chosen.map((c) => c.w.text), ['COVE']);
+    assert.throws(() => claim(S(), setup('COVEZ'), 'COVEZ'), /isn’t in the word list/); // not from the middle
+    // a steal blocked: COVE → COVER doesn't count any more, but COVER from the middle still does
+    L.blockPair.add('COVE>COVER');
+    let err;
+    try { claim(S(), setup('R', { b: ['COVE'] }), 'COVER'); } catch (e) { err = e; }
+    assert.ok(err && err.form && /isn’t allowed as a steal/.test(err.message), err && err.message);
+    assert.ok(claim(S(), setup('COVER'), 'COVER'));
+  } finally { for (const k of Object.keys(L)) L[k].clear(); }
 });
 
 test('the game ends when the bag is empty and nothing can be made', () => {
@@ -260,11 +277,11 @@ test('a word the list turned down can be accepted while its letters are still fr
 });
 
 test('a turned-down word can’t be accepted once its letters or its stolen word are used', () => {
-  const st = setup('ZORPCMA', { a: [], b: ['DOG'] });
+  const st = setup('ZORPCMAMA', { a: [], b: ['DOG'] });
   R.noteRejected(st.g, 'a', 'a', claim(S(), st, 'ZORP', [], { anyWord: true }));
   R.noteRejected(st.g, 'a', 'a', claim(S(), st, 'DOGZ', [st.wid('DOG')], { anyWord: true }));
   const [dogz, zorp] = st.g.log;
-  R.commit(st.g, st.players, 'b', claim(S(), st, 'ROC'));            // takes ZORP's R and O
+  R.commit(st.g, st.players, 'b', claim(S(), st, 'ROAM'));           // takes ZORP's R and O
   R.commit(st.g, st.players, 'b', claim(S(), st, 'DOGMA', [st.wid('DOG')])); // DOG is gone
   st.g.paused = { pid: 'a', name: 'a' };
   assert.ok(!R.canAccept(st.g, st.players, zorp));
@@ -315,7 +332,7 @@ test('each word remembers how it was made, through every steal', () => {
 });
 
 test('with several ways to make a word, the claimer gets the best one, in Vaibhav’s order', () => {
-  const ways = (st, word, opts = {}) => claim(S({ blockInfl: false }), st, word, [], { pid: 'a', ...opts }).chosen.map((c) => c.pid + ':' + c.w.text);
+  const ways = (st, word, opts = {}) => claim(S(), st, word, [], { pid: 'a', ...opts }).chosen.map((c) => c.pid + ':' + c.w.text);
   // 1. don't use up your own word: GRAIN from the middle (+3), not your RAIN + G (+1)...
   assert.deepEqual(ways(setup('GRAIN', { a: ['RAIN'] }), 'GRAIN'), []);
   // ...even when that means taking someone else's instead
@@ -325,7 +342,7 @@ test('with several ways to make a word, the claimer gets the best one, in Vaibha
   // 2. take the most points from others: a steal beats the middle...
   assert.deepEqual(ways(setup('GRAIN', { b: ['RAIN'] }), 'GRAIN'), ['b:RAIN']);
   // ...and a bigger word beats a smaller one, even from someone further behind
-  assert.deepEqual(ways(setup('TEAS', { b: ['POT', 'ELEPHANT'], c: ['TEAPOT'] }), 'TEAPOTS'), ['c:TEAPOT']);
+  assert.deepEqual(ways(setup('HRH', { b: ['EAT', 'ELEPHANT'], c: ['HEART'] }), 'HEARTH'), ['c:HEART']);
   // 3. same points either way: take from the leader, wherever they sit
   for (const order of [['b', 'c'], ['c', 'b']]) {
     const hold = { b: ['OOZE', 'CAT'], c: ['OOZE'] };
@@ -347,9 +364,53 @@ test('with several ways to make a word, the claimer gets the best one, in Vaibha
 test('alternate spellings are blocked like related forms: CHIMERA → CHIMAERA, HONOR → HONOUR', () => {
   for (const [from, add, to] of [['CHIMERA', 'A', 'CHIMAERA'], ['HONOR', 'U', 'HONOUR'], ['COLOR', 'U', 'COLOUR'], ['JUDGMENT', 'E', 'JUDGEMENT'], ['HONORS', 'U', 'HONOURS']]) {
     const st = setup(add, { a: [from] });
-    assert.throws(() => claim(S(), st, to), /another form of/, `${from} → ${to}`);
-    assert.ok(claim(S({ blockRelated: false }), setup(add, { a: [from] }), to), `${from} → ${to} allowed with related forms off`);
+    // (British spellings like HONOUR aren't on the everyday list at all, so those are turned down as not words)
+    assert.throws(() => claim(S(), st, to), /another form of|isn’t in the word list/, `${from} → ${to}`);
   }
+  let err;
+  try { claim(S(), setup('A', { a: ['CHIMERA'] }), 'CHIMAERA'); } catch (e) { err = e; }
+  assert.ok(err && err.form, 'CHIMAERA is a word, so it’s the steal rule that stops it');
   // a genuinely different word still counts
   assert.ok(claim(S(), setup('R', { a: ['COVE'] }), 'COVER'));
+});
+
+test('a turned-down guess can be accepted only while it could really be played: not after someone takes its letters, again once that’s undone', () => {
+  const st = setup('ZORP', { a: [], b: [] });
+  R.noteRejected(st.g, 'a', 'a', claim(S(), st, 'ZORP', [], { anyWord: true }));
+  const zorp = st.g.log[0];
+  st.g.paused = { pid: 'a', name: 'a' };
+  assert.ok(R.canAccept(st.g, st.players, zorp));
+  st.g.paused = null;
+  R.commit(st.g, st.players, 'b', claim(S(), st, 'PRO'));   // b beats them to the letters
+  st.g.paused = { pid: 'a', name: 'a' };
+  assert.ok(!R.canAccept(st.g, st.players, zorp));
+  R.undoClaim(st.g, st.players, st.g.log[0].id, 'a');       // b's word is undone: the letters are back
+  assert.ok(R.canAccept(st.g, st.players, zorp));
+  R.acceptWord(st.g, st.players, zorp.id, 'b');
+  assert.deepEqual(st.players[0].words.map((w) => w.text), ['ZORP']);
+});
+
+test('a steal turned down as just another form can be logged and accepted, and then counts for the rest of the game', () => {
+  const st = setup('SS', { a: [], b: ['RAIN', 'CAT'] });
+  let err;
+  try { claim(S(), st, 'RAINS'); } catch (e) { err = e; }
+  R.noteRejected(st.g, 'a', 'a', err.claim, 'form', err.note);
+  const rej = st.g.log[0];
+  assert.deepEqual([rej.why, rej.note], ['form', 'just another form of RAIN']);
+  st.g.paused = { pid: 'b', name: 'b' };
+  R.acceptWord(st.g, st.players, rej.id, 'b');
+  assert.deepEqual(st.players[0].words.map((w) => w.text), ['RAINS']);
+  st.g.paused = null;
+  assert.ok(st.g.allowedPairs.includes('RAIN>RAINS'));
+  assert.throws(() => claim(S(), st, 'CATS'), /another form/); // only that steal
+});
+
+test('the hand-made changes in data/word-overrides.json are in force', () => {
+  const d = R.loadDict(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'words.json'));
+  R.applyOverrides(d, R.loadOverrides(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'word-overrides.json')));
+  for (const w of ['ZEN', 'LOO', 'MIC', 'REDACTING', 'MOSHED', 'TOON']) assert.ok(R.isWord(d, S(), w), w + ' added');
+  for (const w of ['QUA', 'NITE', 'MEG', 'WHIT', 'BENTS', 'ROMAN']) assert.ok(!R.isWord(d, S(), w), w + ' removed');
+  // STORY → STOREY and FILET → FILLET were undone in play; they're alternate spellings, blocked without an override
+  const st = setup('E', { b: ['STORY'] });
+  assert.throws(() => R.resolveClaim(d, S(), st.g, st.players, 'STOREY'), /another form of STORY/);
 });

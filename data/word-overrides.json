@@ -1,0 +1,6 @@
+{
+  "add": ["ZEN", "LOO", "LOOS", "MIC", "MICS", "POW", "REDACT", "REDACTS", "REDACTED", "REDACTING", "MOSH", "MOSHES", "MOSHED", "MOSHING", "TOON", "TOONS"],
+  "remove": ["QUA", "NITE", "NITES", "MEG", "MEGS", "WHIT", "WHITS", "BENTS", "ROMAN", "ROMANS"],
+  "allowSteals": [],
+  "blockSteals": []
+}

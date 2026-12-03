@@ -11,17 +11,16 @@ test('create, join from the link, flip and claim through the UI', async () => {
     await host.goto(env.base);
     await host.type('#name-input', 'Vaibhav');
     await click(host, 'Start a new game');
-    // settings: defaults, including the end-of-game timer at 10 seconds
+    // settings: only who can join, the bag and auto-flip (the rest of the rules are fixed)
     const checked = await host.evaluate(() => Object.fromEntries([...document.querySelectorAll('input[type=radio]:checked')].map((i) => [i.name, i.closest('label').textContent.trim()])));
-    assert.equal(checked.minlen, '3 letters');
+    assert.deepEqual(Object.keys(checked).sort(), ['autoflip', 'bag', 'vis']);
     assert.equal(checked.autoflip, '10 seconds');
-    assert.equal(checked.endafter, '10 seconds');
-    assert.ok(!/\bQI\b|\bZA\b/.test(await host.evaluate(() => document.body.textContent)), 'full-list examples are 4+ letters');
+    assert.equal(await host.$('input[type=checkbox]'), null);
     await click(host, 'Create game');
     await host.waitForSelector('.lobby-code');
     const code = host.url().split('/').pop();
     assert.match(code, /^[A-Z]{4}$/);
-    assert.ok((await text(host, '.settings-list li')).includes('Ends 10 seconds after the last tile is flipped'));
+    assert.deepEqual((await text(host, '.settings-list li')).length, 3); // who can join, bag, auto-flip
 
     const guest = await env.person();
     await guest.goto(env.base + '/' + code);

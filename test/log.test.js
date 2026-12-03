@@ -22,3 +22,10 @@ test('grabs and steals keep their wording', () => {
   const both = claim('b', 'Sahana', 'CATRAINS', [w('a', 'Vaibhav', 'CAT'), w('b', 'Sahana', 'RAIN')]);
   assert.equal(logText(both, 'c'), 'Sahana stole Vaibhav’s CAT + their own RAIN to make CATRAINS (+6)');
 });
+
+test('turned-down guesses say why: not in the list, undone earlier, or just another form', () => {
+  const rej = (extra) => ({ t: 'rejected', pid: 'b', name: 'Sahana', word: 'RAINS', stolen: [{ pid: 'a', name: 'Vaibhav', text: 'RAIN' }], ...extra });
+  assert.equal(logText(rej({ why: 'form', note: 'just another form of RAIN' }), 'c'), 'Sahana tried Vaibhav’s RAIN → RAINS: just another form of RAIN');
+  assert.equal(logText(rej({ why: 'list' }), 'a'), 'Sahana tried your RAIN → RAINS: not in the word list');
+  assert.equal(logText(rej({ why: 'list', wasUndone: true }), 'a'), 'Sahana tried your RAIN → RAINS: undone earlier in this game');
+});

@@ -169,15 +169,13 @@ const isWatcher = (room, pid) => room.watchers.some((w) => w.id === pid);
 // turned into JSON once per change, not once per player. Undo-only details stay on the server.
 // forWatchers: watchers can look at word histories any time, players only while paused or at the end,
 // so only watchers' copy carries them during play.
-// Emoji reactions to words (Vaibhav, 2026-12-02): g.reacts = { wid: { clap|wow|heart: [pid, ...] } }.
-// Kept by word id, so a word that comes back after an undo keeps its reactions; a new word starts with none.
+// Emoji reactions to words (Vaibhav, 2026-12-02): g.reacts = { wid: { clap|wow|heart|angry: [pid, ...] } }.
+// Kept by word id for the whole game: a stolen word keeps its reactions (shown on its play-by-play line and
+// in word histories), and the word made from it starts with none.
 const REACTS = ['clap', 'wow', 'heart', 'angry'];
-function reactsOnTable(room) {
-  const g = room.game, out = {};
-  if (!g || !g.reacts) return out;
-  for (const p of room.players) for (const w of p.words) if (g.reacts[w.id]) out[w.id] = g.reacts[w.id];
-  return out;
-}
+// any word made this game: on the table, in the word histories, or in the play by play
+const wordInGame = (room, wid) => room.players.some((p) => p.words.some((w) => w.id === wid))
+  || !!(room.game.origins && room.game.origins[wid]) || room.game.log.some((e) => e.wid === wid);
 const reactLimit = limiter(20, 10e3); // per person: plenty for real use, not for spamming everyone's screen
 
 function snapshot(room, forWatchers = false) {
@@ -205,7 +203,7 @@ function snapshot(room, forWatchers = false) {
       bigSwing: g.bigSwing || null,
       missed: g.over ? R.missedWord(g) : null, // only at the end, so it's no hint
       origins: forWatchers || g.paused || g.over ? g.origins || {} : undefined, // how each word was made (tap a word)
-      reacts: reactsOnTable(room), // { wid: { clap: [pid, ...], ... } }, words on the table only
+      reacts: g.reacts || {}, // { wid: { clap: [pid, ...], ... } }, every word made this game
       endsIn: endsIn(room), // ms until the game ends by itself (counting from the last flip), or null
       // undo/accept: whether that move can be overturned now without touching any move since
       log: g.log.map((x) => {
@@ -740,7 +738,7 @@ const ACTIONS = {
     needGame(room);
     const g = room.game;
     if (!REACTS.includes(b.emoji)) fail('Unknown reaction.');
-    if (!room.players.some((p) => p.words.some((w) => w.id === b.wid))) fail('That word isn’t on the table any more.');
+    if (typeof b.wid !== 'string' || !wordInGame(room, b.wid)) fail('That word isn’t in this game.');
     if (!reactLimit(room.code + ':' + me.id)) fail('Easy there! Try again in a moment.', 429);
     const r = ((g.reacts ||= {})[b.wid] ||= {});
     const list = (r[b.emoji] ||= []);

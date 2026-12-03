@@ -797,6 +797,16 @@ function Game({ room, act, watching, isHost }) {
     onPointerCancel: () => press.current && clearTimeout(press.current.t),
     onContextMenu: (e) => e.preventDefault(),
   });
+  // when anyone adds a reaction, its emoji float up from the word (on the table, or its play-by-play line)
+  const prevReacts = useRef(null);
+  useEffect(() => {
+    const prev = prevReacts.current;
+    prevReacts.current = reacts;
+    if (!prev) return;
+    for (const wid of Object.keys(reacts)) for (const [k, e] of REACT_EMOJI) {
+      if (((reacts[wid] || {})[k] || []).length > (((prev[wid] || {})[k]) || []).length) burst(wid, e);
+    }
+  }, [g.reacts]);
   const pressedLong = () => { const was = press.current && press.current.fired; if (was) press.current = null; return was; };
   const ordered = [...room.players.filter((p) => p.id === room.me), ...room.players.filter((p) => p.id !== room.me)];
 
@@ -844,7 +854,8 @@ function Game({ room, act, watching, isHost }) {
     : (flipper ? flipper.name : 'Someone') + ' is about to flip…';
 
   return html`<div class="game">
-    ${history && canHistory && html`<${WordHistory} origins=${g.origins || {}} wid=${history} word=${(room.players.flatMap((p) => p.words).find((w) => w.id === history) || {}).text} me=${room.me} onClose=${() => setHistory(null)} />`}
+    ${history && canHistory && html`<${WordHistory} origins=${g.origins || {}} wid=${history} word=${(room.players.flatMap((p) => p.words).find((w) => w.id === history) || {}).text} me=${room.me} onClose=${() => setHistory(null)}
+      reacts=${reacts} nameOf=${nameOf} onReact=${react} />`}
     <main class=${'left' + (g.over ? ' done' : '')}>
       ${g.over && html`<${Results} room=${room} onAgain=${isHost ? () => act('restart').catch(() => {}) : null} />`}
       ${paused && html`<div class="over" role="status"><b>Paused</b>
@@ -886,12 +897,13 @@ function Game({ room, act, watching, isHost }) {
 
       <section class="log" aria-labelledby="log-h">
         <h2 id="log-h">Play by play</h2>
-        <ol>${g.log.map((e) => html`<li key=${e.id} class=${e.undone ? 'undone' : e.t === 'rejected' ? 'rejected' : ''}>
+        <ol>${g.log.map((e) => html`<li key=${e.id} data-lwid=${e.wid} class=${e.undone ? 'undone' : e.t === 'rejected' ? 'rejected' : ''}>
           <span class="txt">${logText(e, room.me)}</span>
           ${e.undone && html`<span class="note">undone${e.undone.name ? ' by ' + e.undone.name : ''}</span>`}
           ${e.accepted && !e.undone && html`<span class="note">accepted${e.accepted.name ? ' by ' + e.accepted.name : ''}</span>`}
           ${paused && !watching && e.undo && html`<button type="button" class="undo" onClick=${() => undo(e)}>Undo</button>`}
           ${paused && !watching && e.accept && html`<button type="button" class="undo accept" onClick=${() => accept(e)}>Accept</button>`}
+          ${e.t === 'claim' && e.wid && html`<${ReactBar} rx=${reacts[e.wid]} me=${room.me} nameOf=${nameOf} word=${e.word} onReact=${(k) => react(e.wid, k)} />`}
         </li>`)}</ol>
       </section>
     </main>
@@ -915,8 +927,7 @@ function Game({ room, act, watching, isHost }) {
             <div class="words">
               ${p.words.map((w) => {
                 const rx = reacts[w.id] || {};
-                const shown = REACT_EMOJI.filter(([k]) => rx[k] && rx[k].length);
-                return html`<div key=${w.id} class=${'wordbox' + (shown.length ? ' has-reacts' : '') + (picker === w.id ? ' picking' : '')}>
+                return html`<div key=${w.id} class=${'wordbox' + (picker === w.id ? ' picking' : '')}>
                   <button type="button" data-wid=${w.id} class=${'word' + (w.id === latestWid ? ' latest' : '') + (canHistory ? ' can-history' : '')}
                     aria-label=${canHistory ? 'History of ' + w.text : w.text + (p.id === room.me ? ' (yours)' : ', ' + p.name + '’s')}
                     title=${canHistory ? 'See how ' + w.text + ' was made' : undefined} ...${longPress(w.id)}
@@ -931,11 +942,6 @@ function Game({ room, act, watching, isHost }) {
                       return html`<button type="button" class=${mine ? 'on' : ''} aria-pressed=${mine ? 'true' : 'false'} aria-label=${label} title=${label} onClick=${() => react(w.id, k)}>${e}</button>`;
                     })}
                   </div>`}
-                  ${shown.length > 0 && html`<div class="reacts">${shown.map(([k, e, label]) => {
-                    const mine = rx[k].includes(room.me);
-                    const who = rx[k].map(nameOf).join(', ');
-                    return html`<button type="button" key=${k} class=${'react-pill' + (mine ? ' mine' : '')} title=${who} aria-label=${label + ' from ' + who + (mine ? '. Tap to take yours back' : '. Tap to add yours')} onClick=${() => react(w.id, k)}>${e}<span>${rx[k].length}</span></button>`;
-                  })}</div>`}
                 </div>`;
               })}
             </div>
@@ -944,6 +950,45 @@ function Game({ room, act, watching, isHost }) {
       </div>
     </section>
   </div>`;
+}
+
+// A word's reactions on a play-by-play line or a word-history step: a pill per emoji (tap to add or take
+// back yours; hover for who) and a + (on hover; always on touch screens) that opens the four inline.
+function ReactBar({ rx = {}, me, nameOf, word, onReact }) {
+  const [open, setOpen] = useState(false);
+  const shown = REACT_EMOJI.filter(([k]) => rx[k] && rx[k].length);
+  const pick = (k) => { setOpen(false); onReact(k); };
+  return html`<span class=${'rx' + (shown.length ? ' has' : '') + (open ? ' open' : '')}>
+    ${open ? REACT_EMOJI.map(([k, e, label]) => html`<button type="button" key=${k} class=${'rx-pick' + ((rx[k] || []).includes(me) ? ' on' : '')} aria-label=${label} title=${label} onClick=${() => pick(k)}>${e}</button>`)
+      : shown.map(([k, e, label]) => {
+        const mine = rx[k].includes(me);
+        const who = rx[k].map(nameOf).join(', ');
+        return html`<button type="button" key=${k} class=${'react-pill' + (mine ? ' mine' : '')} title=${who} aria-label=${label + ' from ' + who + (mine ? '. Tap to take yours back' : '. Tap to add yours')} onClick=${() => onReact(k)}>${e}<span>${rx[k].length}</span></button>`;
+      })}
+    <button type="button" class="react-more" aria-label=${open ? 'Close reactions' : 'React to ' + word} aria-expanded=${open ? 'true' : 'false'} onClick=${() => setOpen(!open)}>${open ? '×' : '+'}</button>
+  </span>`;
+}
+
+// Emoji floating up from a word when someone reacts: from the word on the table, or else its play-by-play line.
+function burst(wid, emoji) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const el = document.querySelector(`.players [data-wid="${wid}"]`) || document.querySelector(`.log [data-lwid="${wid}"]`);
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  if (!r.width) return;
+  const b = document.createElement('div');
+  b.className = 'burst';
+  b.style.left = r.left + r.width / 2 + 'px';
+  b.style.top = r.top + 'px';
+  for (const [x, delay] of [[-10, 0], [8, 120], [-2, 240]]) {
+    const s = document.createElement('span');
+    s.textContent = emoji;
+    s.style.setProperty('--x', x + 'px');
+    s.style.animationDelay = delay + 'ms';
+    b.appendChild(s);
+  }
+  document.body.appendChild(b);
+  setTimeout(() => b.remove(), 1600);
 }
 
 // The reactions anyone can add to a word: [key the server knows, emoji, name for screen readers]
@@ -1025,7 +1070,7 @@ function Definition({ word }) {
   </div>`;
 }
 
-function WordHistory({ origins, wid, word, me, onClose }) {
+function WordHistory({ origins, wid, word, me, onClose, reacts = {}, nameOf, onReact }) {
   const steps = wordSteps(origins, wid);
   const last = steps[steps.length - 1];
   const text = word || (last && last.word) || '';
@@ -1053,7 +1098,7 @@ function WordHistory({ origins, wid, word, me, onClose }) {
       <h3 class="modal-sub">How it was made</h3>
       ${steps.length ? html`<ol class="hist">${steps.map((o, i) => html`<li key=${o.id}>
         <span class="n">${i + 1}</span>
-        <div><p>${line(o)}</p>${stepTiles(o)}</div>
+        <div class="step"><p>${line(o)}</p><div class="step-row">${stepTiles(o)}${onReact && html`<${ReactBar} rx=${reacts[o.id]} me=${me} nameOf=${nameOf} word=${o.word} onReact=${(k) => onReact(o.id, k)} />`}</div></div>
       </li>`)}</ol>`
       : html`<p>This word was made before word histories were kept.</p>`}
     </section>

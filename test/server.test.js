@@ -345,7 +345,7 @@ test('emoji reactions: players and watchers react to words, take them back, and 
   assert.equal(rx.clap.length, 1);
   assert.equal((await post('react', { code: a.code, token: b.token, wid, emoji: 'heart' })).status, 200);
   assert.ok(!('heart' in (await reacts())[wid]), 'an emoji nobody has on any more is dropped');
-  // only the three, only words on the table
+  // only these emoji, only words made in this game
   assert.equal((await post('react', { code: a.code, token: a.token, wid, emoji: 'poop' })).status, 400);
   assert.equal((await post('react', { code: a.code, token: a.token, wid: 'nope', emoji: 'clap' })).status, 400);
   // too many too fast

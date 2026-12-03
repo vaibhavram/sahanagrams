@@ -14,6 +14,7 @@ A Bananagrams variant invented by Vaibhav and friends, named after their friend 
 - Stealing: a word can be built from the pool plus one or more WHOLE words already on the table, anyone's including your own. Partial words can't be used.
   - A steal must add at least one pool tile.
   - No tapping needed: the player just types the word and the server finds the steal, preferring pool tiles alone, then the steal that uses the most table letters. Tapping words first is optional and forces that steal. Vaibhav dropped the tap-required mode and its setting.
+  - When equally good steals take from different players (two players both hold OOZE, someone says SNOOZE), it takes from the player with the higher score (several words: the higher total of their owners' scores); if they're level, at random (`bestSteal` in `lib/rules.js`; Vaibhav, 2026-12-02). Taking more table letters still comes first. The claimer's own words count like anyone's. Bots' moves don't go through this: they steal the word they noticed.
   - A steal can't just inflect the stolen word: no plurals or tenses (COVER → COVERED, SHIRK → SHIRKING, -ER/-EST comparatives).
   - A steal can't just make a related form: WORK → WORKER, KIND → KINDLY.
   - Adding letters that make a genuinely different word is fine: COVE → COVER.

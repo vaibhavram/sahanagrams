@@ -311,3 +311,24 @@ test('each word remembers how it was made, through every steal', () => {
   assert.equal(st.players[1].words[0].id, cart);
   assert.equal(o[cart].word, 'CART');
 });
+
+test('the same word held by two players: the steal takes the leader’s; level scores, either at random', () => {
+  // b leads (OOZE 2 + CAT 1 = 3) over c (OOZE 2), whichever order they're in
+  for (const order of [['b', 'c'], ['c', 'b']]) {
+    const hold = { b: ['OOZE', 'CAT'], c: ['OOZE'] };
+    const st = setup('SN', Object.fromEntries(order.map((id) => [id, hold[id]])));
+    st.players.push({ id: 'a', name: 'a', words: [] });
+    for (let i = 0; i < 20; i++) assert.equal(claim(S(), st, 'SNOOZE').chosen[0].pid, 'b');
+  }
+  // level: random, and both can come up
+  const st = setup('SN', { b: ['OOZE'], c: ['OOZE'], a: [] });
+  assert.equal(claim(S(), st, 'SNOOZE', [], { rand: () => 0.9 }).chosen[0].pid, 'b');
+  assert.equal(claim(S(), st, 'SNOOZE', [], { rand: () => 0.1 }).chosen[0].pid, 'c');
+  const seen = new Set();
+  for (let i = 0; i < 60; i++) seen.add(claim(S(), st, 'SNOOZE').chosen[0].pid);
+  assert.deepEqual([...seen].sort(), ['b', 'c']);
+  // taking more letters off the table still comes first, ahead of who's leading:
+  // TEAPOTS takes c's TEAPOT, not leader b's POT
+  const st2 = setup('TEAS', { b: ['POT', 'ELEPHANT'], c: ['TEAPOT'] });
+  assert.equal(claim(S({ blockInfl: false }), st2, 'TEAPOTS').chosen[0].w.text, 'TEAPOT');
+});

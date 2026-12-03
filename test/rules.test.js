@@ -101,9 +101,11 @@ test('steals don’t need the word tapped: the server finds it', () => {
   const res = claim(S(), st, 'COVER');
   assert.equal(res.chosen[0].w.text, 'COVE');
   assert.deepEqual(res.rem, { R: 1 });
-  // pool letters alone are used before stealing
+  // the claimer's own word is left alone if the middle has the letters (keeps their points)...
   const st2 = setup('COVER', { a: ['COVE'] });
-  assert.equal(claim(S(), st2, 'COVER').chosen.length, 0);
+  assert.equal(claim(S(), st2, 'COVER', [], { pid: 'a' }).chosen.length, 0);
+  // ...and someone else's is taken even then: the best move for the claimer
+  assert.equal(claim(S(), st2, 'COVER', [], { pid: 'b' }).chosen[0].w.text, 'COVE');
   // nothing on the table fits: say which letters are missing
   assert.throws(() => claim(S(), setup('CO', { a: ['DOG'] }), 'COVER'), /missing V, E, R/);
 });
@@ -312,23 +314,32 @@ test('each word remembers how it was made, through every steal', () => {
   assert.equal(o[cart].word, 'CART');
 });
 
-test('the same word held by two players: the steal takes the leader’s; level scores, either at random', () => {
-  // b leads (OOZE 2 + CAT 1 = 3) over c (OOZE 2), whichever order they're in
+test('with several ways to make a word, the claimer gets the best one, in Vaibhav’s order', () => {
+  const ways = (st, word, opts = {}) => claim(S({ blockInfl: false }), st, word, [], { pid: 'a', ...opts }).chosen.map((c) => c.pid + ':' + c.w.text);
+  // 1. don't use up your own word: GRAIN from the middle (+3), not your RAIN + G (+1)...
+  assert.deepEqual(ways(setup('GRAIN', { a: ['RAIN'] }), 'GRAIN'), []);
+  // ...even when that means taking someone else's instead
+  assert.deepEqual(ways(setup('G', { a: ['RAIN'], b: ['RAIN'] }), 'GRAIN'), ['b:RAIN']);
+  // your own word is still used when it's the only way
+  assert.deepEqual(ways(setup('G', { a: ['RAIN'] }), 'GRAIN'), ['a:RAIN']);
+  // 2. take the most points from others: a steal beats the middle...
+  assert.deepEqual(ways(setup('GRAIN', { b: ['RAIN'] }), 'GRAIN'), ['b:RAIN']);
+  // ...and a bigger word beats a smaller one, even from someone further behind
+  assert.deepEqual(ways(setup('TEAS', { b: ['POT', 'ELEPHANT'], c: ['TEAPOT'] }), 'TEAPOTS'), ['c:TEAPOT']);
+  // 3. same points either way: take from the leader, wherever they sit
   for (const order of [['b', 'c'], ['c', 'b']]) {
     const hold = { b: ['OOZE', 'CAT'], c: ['OOZE'] };
     const st = setup('SN', Object.fromEntries(order.map((id) => [id, hold[id]])));
-    st.players.push({ id: 'a', name: 'a', words: [] });
-    for (let i = 0; i < 20; i++) assert.equal(claim(S(), st, 'SNOOZE').chosen[0].pid, 'b');
+    for (let i = 0; i < 20; i++) assert.deepEqual(ways(st, 'SNOOZE'), ['b:OOZE']);
   }
-  // level: random, and both can come up
-  const st = setup('SN', { b: ['OOZE'], c: ['OOZE'], a: [] });
-  assert.equal(claim(S(), st, 'SNOOZE', [], { rand: () => 0.9 }).chosen[0].pid, 'b');
-  assert.equal(claim(S(), st, 'SNOOZE', [], { rand: () => 0.1 }).chosen[0].pid, 'c');
+  // 4. level scores: at random, and both come up
+  const st = setup('SN', { b: ['OOZE'], c: ['OOZE'] });
+  assert.deepEqual(ways(st, 'SNOOZE', { rand: () => 0.9 }), ['b:OOZE']);
+  assert.deepEqual(ways(st, 'SNOOZE', { rand: () => 0.1 }), ['c:OOZE']);
   const seen = new Set();
-  for (let i = 0; i < 60; i++) seen.add(claim(S(), st, 'SNOOZE').chosen[0].pid);
-  assert.deepEqual([...seen].sort(), ['b', 'c']);
-  // taking more letters off the table still comes first, ahead of who's leading:
-  // TEAPOTS takes c's TEAPOT, not leader b's POT
-  const st2 = setup('TEAS', { b: ['POT', 'ELEPHANT'], c: ['TEAPOT'] });
-  assert.equal(claim(S({ blockInfl: false }), st2, 'TEAPOTS').chosen[0].w.text, 'TEAPOT');
+  for (let i = 0; i < 60; i++) seen.add(ways(st, 'SNOOZE')[0]);
+  assert.deepEqual([...seen].sort(), ['b:OOZE', 'c:OOZE']);
+  // tapping words still forces that steal
+  const st3 = setup('GRAIN', { a: ['RAIN'], b: ['RAIN'] });
+  assert.equal(claim(S(), st3, 'GRAIN', [st3.players[0].words[0].id], { pid: 'a' }).chosen[0].pid, 'a');
 });

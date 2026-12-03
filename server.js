@@ -560,13 +560,13 @@ const ACTIONS = {
     needGame(room);
     const selected = Array.isArray(b.selected) ? b.selected.filter((x) => typeof x === 'string').slice(0, 20) : [];
     let res;
-    try { res = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected); }
+    try { res = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected, { pid: me.id }); }
     catch (e) {
       if (!(e instanceof R.RuleError)) throw e;
       // not in the word list, but otherwise a fine move: log it so the players can accept it
       if (e.notWord) {
         let ok = null;
-        try { ok = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected, { anyWord: true }); } catch {}
+        try { ok = R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected, { anyWord: true, pid: me.id }); } catch {}
         if (ok) {
           R.noteRejected(room.game, me.id, me.name, ok);
           wordEvent(room, 'word_rejected', me, ok.word, ok.chosen.map((c) => ({ pid: c.pid, text: c.w.text })));

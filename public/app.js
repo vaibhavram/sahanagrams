@@ -10,16 +10,34 @@ const tokKey = (code) => 'sg:tok:' + code;
 const FULL = { A:13,B:3,C:3,D:6,E:18,F:3,G:4,H:3,I:12,J:2,K:2,L:5,M:3,N:8,O:11,P:3,Q:2,R:9,S:6,T:9,U:6,V:3,W:3,X:2,Y:3,Z:2 };
 const bagSize = (bag) => Object.values(FULL).reduce((a, n) => a + (bag === 'half' ? Math.max(1, Math.round(n / 2)) : n), 0);
 const DEFAULTS = { wordList: 'full', minLen: 3, blockInfl: true, blockRelated: true, bag: 'full', autoFlip: 10, endAfter: 10 };
-const MAX_SEATS = 5; // matches MAX_PLAYERS on the server
+const MAX_SEATS = 6; // matches MAX_PLAYERS on the server
 const ROT = [-4, 3, -2, 4, -3, 2, -4, 3, -2, 4, -3];
 const score = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
 const codeFromPath = () => { const m = location.pathname.match(/^\/([A-Za-z]{4})\/?$/); return m ? m[1].toUpperCase() : ''; };
 
 async function api(action, body) {
-  const r = await fetch('/api/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let r;
+  try { r = await fetch('/api/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  catch { const e = new Error('Can’t reach Sahanagrams right now. Try again in a moment.'); e.status = 0; throw e; }
+  noteVersion(r.headers.get('X-App-Version'));
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(d.error || 'Something went wrong.'); e.status = r.status; throw e; }
   return d;
+}
+
+// The page code's version, from the server. When a deploy changes it, this page is out of date
+// and reloads at the next safe moment (not mid-game; see App).
+let seenVersion = null, stale = false;
+const staleSubs = new Set();
+function noteVersion(v) {
+  if (!v) return;
+  if (!seenVersion) seenVersion = v;
+  else if (v !== seenVersion && !stale) { stale = true; staleSubs.forEach((f) => f()); }
+}
+function useStale() {
+  const [s, set] = useState(stale);
+  useEffect(() => { const f = () => set(true); staleSubs.add(f); return () => staleSubs.delete(f); }, []);
+  return s;
 }
 
 // Errors in the page go to the server's telemetry (a few per page load at most). Turned-down
@@ -33,6 +51,7 @@ addEventListener('unhandledrejection', (e) => { if (!(e.reason && e.reason.statu
 function useRoom(code, token, onGone) {
   const [room, setRoom] = useState(null);
   const [online, setOnline] = useState(true);
+  const [updating, setUpdating] = useState(false); // the server said it's restarting for an update
   useEffect(() => {
     if (!code || !token) { setRoom(null); return; }
     let es, retry, dead = false;
@@ -41,11 +60,13 @@ function useRoom(code, token, onGone) {
       // the face-down tile layout comes once per game, before the first state that needs it
       let layout = null;
       es.addEventListener('layout', (e) => { layout = JSON.parse(e.data); });
+      es.addEventListener('hello', (e) => noteVersion(JSON.parse(e.data).v));
+      es.addEventListener('restarting', () => setUpdating(true));
       es.onmessage = (e) => {
         const r = JSON.parse(e.data);
         if (r.game) r.game.layout = layout && layout.seed === r.game.seed ? layout.spots : [];
         if (r.game) r.game.endsAt = r.game.endsIn == null ? null : Date.now() + r.game.endsIn; // local clock
-        setRoom(r); setOnline(true);
+        setRoom(r); setOnline(true); setUpdating(false);
       };
       es.onerror = () => {
         setOnline(false);
@@ -61,7 +82,7 @@ function useRoom(code, token, onGone) {
     open();
     return () => { dead = true; clearTimeout(retry); es && es.close(); };
   }, [code, token]);
-  return [room, online];
+  return [room, online, updating];
 }
 
 // ───────────────────────── app
@@ -86,7 +107,7 @@ function App() {
     setCode(''); setEditing(false); setCreating(false); setHomeErr(err);
     history.replaceState(null, '', '/');
   };
-  const [room, online] = useRoom(code, token, (msg) => { setJoinCode(code); goHome(msg); });
+  const [room, online, updating] = useRoom(code, token, (msg) => { setJoinCode(code); goHome(msg); });
 
   useEffect(() => {
     const onPop = () => { const c = codeFromPath(); setJoinCode(c); setCode(c && ls.get(tokKey(c)) ? c : ''); };
@@ -157,7 +178,18 @@ function App() {
   const isHost = inRoom && room.hostId === room.me;
   const inGame = inRoom && room.phase === 'game' && !creating;
   const watching = inRoom && room.watchers.some((w) => w.id === room.me);
-  const restart = () => { if (room.game.over || confirm('Start a new game for everyone? This one ends now.')) act('restart').catch((e) => alert(e.message)); };
+  // a deploy changed the page code: reload when it can't interrupt anything (home, a lobby, a finished
+  // game; not mid-game, not in settings, not while something's being typed)
+  const isStale = useStale();
+  const [, recheck] = useState(0);
+  useEffect(() => {
+    if (!isStale || creating || editing || howTo) return;
+    if (code && !(inRoom && (room.phase === 'lobby' || (room.game && room.game.over)))) return;
+    const typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.value;
+    if (typing) { const t = setTimeout(() => recheck((n) => n + 1), 5000); return () => clearTimeout(t); } // look again soon
+    location.reload();
+  });
+  const restart =() => { if (room.game.over || confirm('Start a new game for everyone? This one ends now.')) act('restart').catch((e) => alert(e.message)); };
   const backToLobby = () => { if (room.game.over || confirm('End this game for everyone and go back to the lobby?')) act('lobby').catch(() => {}); };
   const leaveGame = () => { if (watching || room.game.over || confirm('Leave this game? Your words stay on the table.')) leave(); };
 
@@ -179,7 +211,7 @@ function App() {
       </div>`}
     </header>
     ${body}
-  </div>${!inGame && html`<footer class="site-foot"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>`}${howTo && html`<${HowTo} live=${inGame && !room.game.over && !watching} onClose=${() => setHowTo(false)} />`}${code && !online && html`<div class="offline" role="status">Reconnecting…</div>`}</div>`;
+  </div>${!inGame && html`<footer class="site-foot"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>`}${howTo && html`<${HowTo} live=${inGame && !room.game.over && !watching} onClose=${() => setHowTo(false)} />`}${code && (!online || updating) && html`<div class=${'offline' + (updating ? ' updating' : '')} role="status">${updating ? 'Sahanagrams is updating. Your game picks up again in a few seconds.' : 'Reconnecting…'}</div>`}</div>`;
 }
 
 // ───────────────────────── home

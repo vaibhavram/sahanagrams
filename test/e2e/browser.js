@@ -27,7 +27,8 @@ export const dict = () => dictCache || (dictCache = R.loadDict(path.join(ROOT, '
 
 // Starts a server and a browser. Call stop() when done. env: extra server environment.
 export async function setup(serverEnv = {}) {
-  const server = await startServer(serverEnv);
+  let server = await startServer(serverEnv);
+  const port = new URL(server.base).port, stateDir = server.dir;
   const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--no-sandbox'] });
   const pages = [];
   const env = {
@@ -56,6 +57,9 @@ export async function setup(serverEnv = {}) {
       return page;
     },
     errors: () => pages.flatMap((p) => p.errors),
+    // a deploy: stop the server (SIGTERM), then start it again on the same port and saved state
+    stopServer() { server.stop(); },
+    async startServer(extraEnv = {}) { server = await startServer({ ...serverEnv, PORT: port, STATE_DIR: stateDir, ...extraEnv }); },
     async stop() { await browser.close(); server.stop(); },
   };
   return env;

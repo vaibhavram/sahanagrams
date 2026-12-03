@@ -215,6 +215,9 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .board { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .board li { display: flex; align-items: center; gap: 10px; background: #fff; border: 2px solid var(--line); border-radius: 11px; padding: 2px 10px; }
 .left.done .log { max-height: 15%; }   /* at the end the results come first */
+/* six players: a little slimmer, so the end screen still fits at 1440×790 */
+.board:has(li:nth-child(6)) { gap: 3px; }
+.board:has(li:nth-child(6)) li { padding: 0 10px; }
 .board li.top { border-color: var(--accent); background: var(--soft); }
 .board .place { width: 22px; height: 22px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--line); font: 700 15px Fredoka, sans-serif; }
 .board li.top .place { background: var(--accent); }
@@ -260,6 +263,7 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 @media (max-width: 520px) { .fly { font-size: 19px; } }
 
 .offline { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 700; font-size: 14px; z-index: 5; }
+.offline.updating { top: 16px; bottom: auto; max-width: calc(100vw - 32px); text-align: center; padding: 10px 18px; background: var(--accent); color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); z-index: 40; }
 
 @media (max-width: 520px) {
   .page { padding: 18px 12px 40px; }
@@ -295,9 +299,14 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .players.dense .score, .players.denser .score { font-size: 19px; }
 .players.dense .word { padding: 2px 2px 5px; gap: 4px; }
 .players.dense .word .l { width: 23px; height: 26px; font-size: 15px; border-radius: 4px; box-shadow: 0 2px 0 var(--tile-edge), 0 4px 5px rgba(42,32,16,.15); }
-.players.denser { gap: 5px; }
+.players.denser { gap: 3px; }
+/* the tightest size (6 players on a short screen): slimmer cards around the words */
+.players.denser .player { padding: 3px 10px 4px; gap: 0; border-radius: 12px; }
+.players.denser .player h3 { font-size: 14px; line-height: 1.2; }
+.players.denser .score { font-size: 16px; line-height: 1.2; }
+.players.denser .score small { font-size: 12px; }
 .players.denser .words { gap: 1px 3px; }
-.players.denser .word { padding: 1px 1px 4px; gap: 3px; border-radius: 9px; }
+.players.denser .word { padding: 1px 1px 3px; gap: 3px; border-radius: 9px; }
 .players.denser .word > span:first-child { gap: 1px; }
 .players.denser .word .l { width: 19px; height: 22px; font-size: 13px; border-radius: 4px; box-shadow: 0 2px 0 var(--tile-edge), 0 3px 4px rgba(42,32,16,.15); }
 /* words the word list turned down (players can accept them while paused) */

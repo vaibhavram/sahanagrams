@@ -18,7 +18,15 @@ const PORT = Number(process.env.PORT) || 3000;
 const STATE_DIR = process.env.STATE_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(ROOT, 'state');
 const STATE_FILE = path.join(STATE_DIR, 'rooms.json');
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const MAX_PLAYERS = 5; // seats; anyone past that watches
+// A fingerprint of the page code (everything in public/). Open pages are told it, and reload between
+// games when a deploy changes it, so nobody keeps running old page code against a new server.
+const APP_VERSION = process.env.APP_VERSION || (() => { // (APP_VERSION: tests pretend to deploy new page code)
+  const h = crypto.createHash('sha1');
+  const walk = (dir) => { for (const f of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) { const fp = path.join(dir, f.name); if (f.isDirectory()) walk(fp); else h.update(f.name).update(fs.readFileSync(fp)); } };
+  walk(PUBLIC_DIR);
+  return h.digest('hex').slice(0, 12);
+})();
+const MAX_PLAYERS = 6; // seats; anyone past that watches
 const ROOM_TTL = 12 * 3600e3;    // rooms nobody has touched for this long are dropped
 const AWAY_PASS = 8000;          // an offline flipper loses the turn after this long
 fs.mkdirSync(STATE_DIR, { recursive: true });
@@ -102,6 +110,14 @@ for (const r of rooms.values()) {
   if (r.game && r.game.over) r.game.recorded = true; // finished before results were recorded
   r.settings.endAfter ||= R.DEFAULT_SETTINGS.endAfter; // rooms saved before the setting existed
   for (const p of r.players) p.offSince = Date.now(); // nobody is connected yet
+  // time the server was down (a deploy) counts like a pause: the end clock, auto-flip and bots
+  // carry on where they were instead of firing the moment it's back
+  const g = r.game, gap = r.savedAt ? Math.max(0, Date.now() - r.savedAt) : 0;
+  if (g && !g.over && !g.paused && gap) {
+    if (g.endAt) g.endAt += gap;
+    g.lastAction = (g.lastAction || Date.now()) + gap;
+    g.pausedMs = (g.pausedMs || 0) + gap;
+  }
 }
 
 // Saves all rooms at most every 2 s (a busy game with bots changes several times a second),
@@ -113,15 +129,21 @@ async function save() {
   if (saving) { saveTimer = setTimeout(save, 200); return; }
   saveTimer = null; saving = true;
   const tmp = STATE_FILE + '.tmp';
-  try { await fsp.writeFile(tmp, JSON.stringify([...rooms.values()])); await fsp.rename(tmp, STATE_FILE); }
+  try { await fsp.writeFile(tmp, roomsJson()); await fsp.rename(tmp, STATE_FILE); }
   catch (e) { console.error('save failed', e); }
   finally { saving = false; }
 }
+// savedAt: when the server went down, so the downtime can be skipped like a pause (see loading above)
+function roomsJson() { const now = Date.now(); for (const r of rooms.values()) r.savedAt = now; return JSON.stringify([...rooms.values()]); }
 function saveAndExit() {
-  try { if (saveTimer) { fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify([...rooms.values()])); fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); } }
+  // tell every open page first, so players see "updating" instead of moves failing
+  for (const c of clients) try { c.res.write('event: restarting\ndata: {}\n\n'); } catch {}
+  try { fs.writeFileSync(STATE_FILE + '.tmp', roomsJson()); fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); }
   catch (e) { console.error('save failed', e); }
   try { store.close(); } catch {}
-  process.exit(0);
+  for (const c of clients) try { c.res.end(); } catch {}
+  setTimeout(() => process.exit(0), 150); // a moment for the notices to go out
+  server.close(() => process.exit(0));
 }
 process.on('SIGTERM', saveAndExit);
 process.on('SIGINT', saveAndExit);
@@ -761,6 +783,18 @@ function botTurn(room, now) {
   return true;
 }
 
+// What's going on right now, for scripts/deploy.sh to wait for a quiet moment. Only counts, no codes or names.
+// A game counts while it's being played (paused too) and at least one person in it is connected.
+function status() {
+  let games = 0, players = 0, lobbies = 0;
+  for (const room of rooms.values()) {
+    const here = room.players.filter((p) => !isBot(room, p.id) && !p.left && online(room, p.id)).length;
+    if (!here) continue;
+    if (room.phase === 'game' && room.game && !room.game.over) { games++; players += here; } else lobbies++;
+  }
+  return { version: APP_VERSION, games, players, lobbies };
+}
+
 // ───────────────────────── clock: bots, auto-flip, absent flippers, old rooms
 setInterval(() => {
   const now = Date.now();
@@ -798,7 +832,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 function send(res, status, body) {
   const json = typeof body !== 'string';
-  res.writeHead(status, { 'Content-Type': json ? 'application/json' : 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.writeHead(status, { 'Content-Type': json ? 'application/json' : 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-App-Version': APP_VERSION });
   res.end(json ? JSON.stringify(body) : body);
 }
 
@@ -922,7 +956,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/events') {
       const { room, me } = auth({ code: url.searchParams.get('code'), token: url.searchParams.get('token') });
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-      res.write('retry: 1500\n\n');
+      res.write(`retry: 1500\nevent: hello\ndata: {"v":"${APP_VERSION}"}\n\n`);
       const c = { res, code: room.code, pid: me.id };
       const wasOnline = online(room, me.id);
       clients.add(c);
@@ -955,6 +989,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, store.report(Number(url.searchParams.get('days')) || 30));
     }
     if (p === '/healthz') return send(res, 200, 'ok');
+    if (p === '/status') return send(res, 200, status());
     // the page itself, at / and at /ABCD invite links
     if (p === '/') return serveFile(req, res, path.join(PUBLIC_DIR, 'index.html'));
     if (p === '/privacy' || p === '/terms') return serveFile(req, res, path.join(PUBLIC_DIR, p.slice(1) + '.html'));

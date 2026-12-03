@@ -1,13 +1,13 @@
-// Room on screen: a full 5-player game, played to the end through the API, must leave every word
+// Room on screen: a full 6-player game, played to the end through the API, must leave every word
 // visible without scrolling on common laptop sizes, and the phone layout mustn't scroll sideways.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, findMove, apiGame, flipOnce, sleep } from './browser.js';
 
-test('every word, and the end screen, fit on screen at the end of a full 5-player game', async () => {
+test('every word, and the end screen, fit on screen at the end of a full 6-player game', async () => {
   const env = await setup();
   try {
-    const names = ['Vaibhav', 'Sahana', 'Mira', 'Leo', 'Ana'];
+    const names = ['Vaibhav', 'Sahana', 'Mira', 'Leo', 'Ana', 'Kim'];
     const { code, tokens } = await apiGame(env, names, { bag: 'full' });
     // play: flip, then the longest word anyone can make (steals included), by a different player each time
     let turn = 0;

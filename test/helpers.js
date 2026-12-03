@@ -14,9 +14,9 @@ export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'
 // env: extra environment, e.g. googleEnv(fake) or CREATE_LIMIT.
 export async function startServer(env = {}) {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const port = 3900 + Math.floor(Math.random() * 3000);
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-'));
-    const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), STATE_DIR: dir, RAILWAY_VOLUME_MOUNT_PATH: '', ...env }, stdio: 'ignore' });
+    const port = env.PORT || 3900 + Math.floor(Math.random() * 3000);
+    const dir = env.STATE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'sg-'));
+    const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), STATE_DIR: dir, RAILWAY_VOLUME_MOUNT_PATH: '', ...env }, stdio: process.env.SG_DEBUG ? 'inherit' : 'ignore' }); // SG_DEBUG=1 shows the server's output
     let exited = false;
     proc.on('exit', () => { exited = true; });
     const base = `http://localhost:${port}`;

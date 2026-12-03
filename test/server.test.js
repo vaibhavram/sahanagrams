@@ -200,11 +200,11 @@ test('watchers see the game but can’t play, and the host can restart', async (
   assert.equal((await state(a.code, a.token)).watchers.length, 0);
 });
 
-test('five seats; anyone past that watches', async () => {
+test('six seats; anyone past that watches', async () => {
   const a = await post('create', { name: 'Host' });
-  for (let i = 0; i < 4; i++) assert.equal((await post('addBot', { code: a.code, token: a.token })).status, 200);
+  for (let i = 0; i < 5; i++) assert.equal((await post('addBot', { code: a.code, token: a.token })).status, 200);
   assert.equal((await post('addBot', { code: a.code, token: a.token })).status, 400);
-  const x = await post('join', { name: 'Sixth', code: a.code });
+  const x = await post('join', { name: 'Seventh', code: a.code });
   assert.equal(x.watching, true);
   assert.equal((await post('watch', { code: a.code, token: x.token, play: true })).status, 400);
 });

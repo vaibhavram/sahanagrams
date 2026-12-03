@@ -403,7 +403,7 @@ function gameOver(room) {
       if (!best || sw > best.sw) best = { o, sw };
     }
     return {
-      seat: i + 1, userid: p.userId || null, is_bot: p.bot ? 1 : 0, bot_level: p.bot ? p.strength || 'normal' : null,
+      seat: i + 1, userid: p.userId || null, is_bot: p.bot ? 1 : 0, bot_level: p.bot && !p.acct ? p.strength || 'normal' : null, // bot accounts have no level, only bot_skill
       bot_skill: p.bot ? botProfileOf(p).skill : null,
       place: 1 + ps.filter((o) => pts(o) > pts(p)).length, score: pts(p), words_played: mine.length, longest_word: longestOf(p.words),
       left_early: p.left ? 1 : 0,

@@ -126,3 +126,19 @@ test('bot accounts: 2 at every 100 from 400 to 2400, made once, rated only again
   assert.ok(!store.report(30).ratings.some((r) => bots.some((b) => b.username === r.username)));
   assert.equal(botSub('1100a'), 'bot:1100a');
 });
+
+test('bot accounts’ seats from before have their stray level cleared on startup', async () => {
+  const { botSlots, BOT_NAMES } = await import('../lib/botaccounts.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-lvl-'));
+  const file = path.join(dir, 'db.sqlite');
+  let store = openStore(file);
+  store.ensureBots(botSlots().slice(0, 1).map((b) => ({ ...b, skill: 0.2 })), BOT_NAMES);
+  const bot = store.bots()[0];
+  const a = store.createUser('g-a', 'Ada').id;
+  const id = game(store, [{ userid: a, score: 5 }, { userid: bot.id, is_bot: 1, bot_level: 'normal', bot_skill: 0.2, score: 2 },
+    { is_bot: 1, bot_level: 'hard', bot_skill: 0.75, score: 9 }]);
+  store.close();
+  store = openStore(file);
+  const levels = store.db.prepare('SELECT bot_level FROM dim_game_players WHERE gameid = ? ORDER BY seat').all(id).map((r) => r.bot_level);
+  assert.deepEqual(levels, [null, null, 'hard']); // an unnamed bot keeps its level
+});

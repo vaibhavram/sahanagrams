@@ -311,3 +311,45 @@ test('definitions: a word’s own, a form’s base word, and none', async () => 
   assert.deepEqual((await post('define', { word: 'ZZZQ' })).senses, []);
   assert.equal((await post('define', { word: 'not a word!' })).status, 400);
 });
+
+test('emoji reactions: players and watchers react to words, take them back, and they follow the word', async () => {
+  const a = await post('create', { name: 'Host', settings: { bag: 'half' } });
+  const b = await post('join', { name: 'Guest', code: a.code });
+  const w = await post('join', { name: 'Fan', code: a.code, watch: true });
+  assert.equal((await post('react', { code: a.code, token: a.token, wid: 'x', emoji: 'clap' })).status, 400); // no game yet
+  await post('start', { code: a.code, token: a.token });
+  // flip until three letters in the middle make a word, and make it
+  const dict = R.loadDict(new URL('../data/words.json', import.meta.url).pathname);
+  const S = R.cleanSettings({ bag: 'half' });
+  let wid = null;
+  for (let i = 0; i < 60 && !wid; i++) {
+    for (const t of [a.token, b.token]) if ((await post('flip', { code: a.code, token: t })).status === 200) break;
+    const L = (await state(a.code, a.token)).game.pool.map((x) => x.ch);
+    let word = null;
+    for (let x = 0; x < L.length && !word; x++) for (let y = 0; y < L.length && !word; y++) for (let z = 0; z < L.length && !word; z++)
+      if (x !== y && y !== z && x !== z && R.isWord(dict, S, L[x] + L[y] + L[z])) word = L[x] + L[y] + L[z];
+    if (word && (await post('claim', { code: a.code, token: b.token, word })).status === 200)
+      wid = (await state(a.code, a.token)).players.find((p) => p.name === 'Guest').words[0].id;
+  }
+  assert.ok(wid, 'a word was made');
+  const reacts = async () => (await state(a.code, a.token)).game.reacts;
+  assert.equal((await post('react', { code: a.code, token: a.token, wid, emoji: 'clap' })).status, 200);
+  assert.equal((await post('react', { code: a.code, token: w.token, wid, emoji: 'clap' })).status, 200); // watchers too
+  assert.equal((await post('react', { code: a.code, token: b.token, wid, emoji: 'heart' })).status, 200); // your own word too
+  let rx = (await reacts())[wid];
+  assert.equal(rx.clap.length, 2);
+  assert.equal(rx.heart.length, 1);
+  // again: takes it back
+  assert.equal((await post('react', { code: a.code, token: a.token, wid, emoji: 'clap' })).on, false);
+  rx = (await reacts())[wid];
+  assert.equal(rx.clap.length, 1);
+  assert.equal((await post('react', { code: a.code, token: b.token, wid, emoji: 'heart' })).status, 200);
+  assert.ok(!('heart' in (await reacts())[wid]), 'an emoji nobody has on any more is dropped');
+  // only the three, only words on the table
+  assert.equal((await post('react', { code: a.code, token: a.token, wid, emoji: 'poop' })).status, 400);
+  assert.equal((await post('react', { code: a.code, token: a.token, wid: 'nope', emoji: 'clap' })).status, 400);
+  // too many too fast
+  let last;
+  for (let i = 0; i < 25; i++) last = await post('react', { code: a.code, token: a.token, wid, emoji: 'wow' });
+  assert.equal(last.status, 429);
+});

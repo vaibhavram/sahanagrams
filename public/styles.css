@@ -185,6 +185,38 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .words:empty { display: none; }
 .word { display: flex; align-items: center; gap: 5px; padding: 3px 3px 6px; border-radius: 12px; border: 2px solid transparent; background: transparent; cursor: pointer; font: inherit; color: inherit; }
 .word:disabled { cursor: default; }
+/* emoji reactions: a + at the word's top right on hover, a picker above it, and reaction pills along the bottom */
+.wordbox { position: relative; display: flex; }
+.wordbox.has-reacts { margin-bottom: 14px; }
+.word { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.react-add {
+  position: absolute; top: -5px; right: -5px; z-index: 3; width: 20px; height: 20px; padding: 0; border-radius: 50%;
+  border: 1.5px solid var(--ink); background: #fff; color: var(--ink); font: 800 15px/1 Nunito, sans-serif;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; transform: scale(.7);
+  transition: opacity .12s, transform .12s; box-shadow: 0 2px 0 var(--ink);
+}
+.wordbox:hover .react-add, .react-add:focus-visible, .wordbox.picking .react-add { opacity: 1; transform: none; }
+.react-add:hover { background: var(--soft); }
+@media (hover: none) { .react-add { display: none; } } /* phones: press and hold the word instead */
+.react-pick {
+  position: absolute; right: -8px; bottom: calc(100% - 4px); z-index: 8; display: flex; gap: 2px; padding: 4px;
+  background: #fff; border: 2px solid var(--ink); border-radius: 999px; box-shadow: 0 3px 0 var(--ink);
+  animation: react-in .14s ease-out;
+}
+.react-pick button { width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; font-size: 20px; line-height: 1; cursor: pointer; transition: transform .1s; padding: 0; }
+.react-pick button:hover { transform: scale(1.2); background: var(--bg); }
+.react-pick button.on { background: var(--soft); }
+.reacts { position: absolute; right: 4px; bottom: -14px; z-index: 2; display: flex; gap: 3px; }
+.react-pill {
+  display: inline-flex; align-items: center; gap: 3px; height: 21px; padding: 0 7px 0 5px; border-radius: 999px;
+  border: 1.5px solid var(--line); background: #fff; font: 800 12px Nunito, sans-serif; color: var(--ink); cursor: pointer;
+  animation: react-in .18s ease-out; line-height: 1;
+}
+.react-pill span { font-size: 12px; }
+.react-pill.mine { border-color: var(--ink); background: var(--soft); }
+@keyframes react-in { from { transform: scale(.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .react-pick, .react-pill { animation: none; } .react-add { transition: none; } }
+.players.denser .wordbox.has-reacts { margin-bottom: 12px; }
 .word.on { border-color: var(--ink); background: var(--soft); }
 .word > span:first-child { display: flex; flex-wrap: wrap; gap: 2px; }
 .word .l {

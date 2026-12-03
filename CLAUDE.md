@@ -58,6 +58,8 @@ Play by play wording (`logText` in `public/log.js`, plain JS so `test/log.test.j
 
 Messages under the word bar (Vaibhav's audit, 2026-12-02): pressing Enter with an empty box when you can't flip (not your turn, the turn just moved, bag empty, paused, over) shows nothing and does nothing. Every reason a typed word is turned down keeps its message (too short, not in the list, undone earlier, missing letters, can't be made, just another form, and the tapped-steal ones), and a made word shows "GRAIN! +3. You flip next."
 
+Emoji reactions (Vaibhav, 2026-12-02), like reacting to a message in a chat: hovering a word on the table (playing or paused, players and watchers) shows a small + at its top right; it opens a picker with 👏 Applause, 😮 Wow and ❤️ Love. Reactions show as pills along the word's bottom right (👏 2), yours outlined; hovering a pill shows who; tapping a pill adds yours or takes it back. Anyone can react to any word, their own included, one of each emoji per person. On touch screens there's no +: press and hold a word (450 ms) for the picker, and that press doesn't select the word. The picker closes on a pick, Esc or a click elsewhere. Server: the `react` action toggles (or sets with `on`) the person's id in `g.reacts[wid][clap|wow|heart]`, 20 per person per 10 s. Kept by word id, so a stolen word's reactions don't carry to the new word, and an undone steal brings the old word back with its reactions. Snapshots send only words on the table. Not logged to telemetry.
+
 Turn indicator: an orange dot next to the flipper's name in their card (Vaibhav's choice, replacing a "Flipping" badge).
 
 Highlights: the most recently flipped tile and the most recently made word (not undone) have yellow tiles.
@@ -194,6 +196,7 @@ Every change gets tests for what it adds or fixes, and nothing ships unless `npm
   - the end-of-game countdown (`endtimer`)
   - each bot's level shown next to its name in the player cards (`bots`)
   - word history: a watcher during play, a player while paused and after the game (`history`)
+  - emoji reactions: the + on hover, the picker, pills for everyone, adding and taking back, while paused, and press-and-hold on a phone (`react`)
   - how to play: the home link and the in-game "?", stepping through the cards, keys kept out of the game (`howto`)
   - a deploy mid-game: the updating banner, the game carrying on, and the reload waiting for the game to end (`update`; `env.stopServer()`/`env.startServer()` restart on the same port and state)
   - the sign-in screen, picking a username, a public game found and joined by a guest, removing them, signing out (`accounts`)

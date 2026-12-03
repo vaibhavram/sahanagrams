@@ -761,6 +761,37 @@ function Game({ room, act, watching, isHost }) {
   };
 
   const toggle = (id) => { setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]); setMsg(null); };
+
+  // emoji reactions: hover a word (or press and hold on a phone) for the +, pick one; tap a reaction to add or take back yours
+  const [picker, setPicker] = useState(null); // id of the word whose reaction picker is open
+  const press = useRef(null);                  // a touch long-press in progress
+  const reacts = g.reacts || {};
+  const nameOf = (id) => (id === room.me ? 'You' : ([...room.players, ...room.watchers].find((x) => x.id === id) || {}).name || 'Someone');
+  const react = (wid, emoji) => {
+    setPicker(null);
+    act('react', { wid, emoji }).catch((e) => setMsg({ ok: false, text: e.message }));
+    if (inputRef.current && !watching) inputRef.current.focus();
+  };
+  useEffect(() => {
+    if (!picker) return;
+    if (!allIds.has(picker)) { setPicker(null); return; } // the word's gone
+    const away = (e) => { if (!e.target.closest('.wordbox.picking')) setPicker(null); };
+    const esc = (e) => { if (e.key === 'Escape') setPicker(null); };
+    document.addEventListener('pointerdown', away);
+    addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); removeEventListener('keydown', esc); };
+  });
+  const longPress = (wid) => ({
+    onPointerDown: (e) => {
+      if (e.pointerType !== 'touch') return;
+      clearTimeout(press.current && press.current.t);
+      press.current = { wid, t: setTimeout(() => { press.current.fired = true; setPicker(wid); }, 450) };
+    },
+    onPointerUp: () => press.current && clearTimeout(press.current.t),
+    onPointerCancel: () => press.current && clearTimeout(press.current.t),
+    onContextMenu: (e) => e.preventDefault(),
+  });
+  const pressedLong = () => { const was = press.current && press.current.fired; if (was) press.current = null; return was; };
   const ordered = [...room.players.filter((p) => p.id === room.me), ...room.players.filter((p) => p.id !== room.me)];
   const selNames = [];
   for (const p of ordered) for (const w of p.words) if (selected.includes(w.id)) selNames.push(p.id === room.me ? 'your ' + w.text : p.name + '’s ' + w.text);
@@ -881,11 +912,29 @@ function Game({ room, act, watching, isHost }) {
             <div class="words">
               ${p.words.map((w) => {
                 const on = selected.includes(w.id);
-                return html`<button type="button" key=${w.id} data-wid=${w.id} class=${'word' + (on ? ' on' : '') + (w.id === latestWid ? ' latest' : '') + (canHistory ? ' can-history' : '')} disabled=${watching && !canHistory} aria-pressed=${canHistory ? undefined : on ? 'true' : 'false'}
-                  aria-label=${canHistory ? 'History of ' + w.text : (on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)}
-                  title=${canHistory ? 'See how ' + w.text + ' was made' : undefined} onClick=${() => (canHistory ? setHistory(w.id) : toggle(w.id))}>
-                  <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
-                </button>`;
+                const rx = reacts[w.id] || {};
+                const shown = REACT_EMOJI.filter(([k]) => rx[k] && rx[k].length);
+                return html`<div key=${w.id} class=${'wordbox' + (shown.length ? ' has-reacts' : '') + (picker === w.id ? ' picking' : '')}>
+                  <button type="button" data-wid=${w.id} class=${'word' + (on ? ' on' : '') + (w.id === latestWid ? ' latest' : '') + (canHistory ? ' can-history' : '')} disabled=${watching && !canHistory} aria-pressed=${canHistory ? undefined : on ? 'true' : 'false'}
+                    aria-label=${canHistory ? 'History of ' + w.text : (on ? 'Stop stealing ' : 'Steal ') + w.text + (p.id === room.me ? ' (yours)' : ' from ' + p.name)}
+                    title=${canHistory ? 'See how ' + w.text + ' was made' : undefined} ...${longPress(w.id)}
+                    onClick=${() => { if (pressedLong()) return; canHistory ? setHistory(w.id) : toggle(w.id); }}>
+                    <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
+                  </button>
+                  <button type="button" class="react-add" aria-label=${'React to ' + w.text} aria-expanded=${picker === w.id ? 'true' : 'false'} title="React"
+                    onClick=${() => setPicker(picker === w.id ? null : w.id)}>+</button>
+                  ${picker === w.id && html`<div class="react-pick" role="group" aria-label=${'Reactions for ' + w.text}>
+                    ${REACT_EMOJI.map(([k, e, label]) => {
+                      const mine = (rx[k] || []).includes(room.me);
+                      return html`<button type="button" class=${mine ? 'on' : ''} aria-pressed=${mine ? 'true' : 'false'} aria-label=${label} title=${label} onClick=${() => react(w.id, k)}>${e}</button>`;
+                    })}
+                  </div>`}
+                  ${shown.length > 0 && html`<div class="reacts">${shown.map(([k, e, label]) => {
+                    const mine = rx[k].includes(room.me);
+                    const who = rx[k].map(nameOf).join(', ');
+                    return html`<button type="button" key=${k} class=${'react-pill' + (mine ? ' mine' : '')} title=${who} aria-label=${label + ' from ' + who + (mine ? '. Tap to take yours back' : '. Tap to add yours')} onClick=${() => react(w.id, k)}>${e}<span>${rx[k].length}</span></button>`;
+                  })}</div>`}
+                </div>`;
               })}
             </div>
           </section>`;
@@ -894,6 +943,9 @@ function Game({ room, act, watching, isHost }) {
     </section>
   </div>`;
 }
+
+// The reactions anyone can add to a word: [key the server knows, emoji, name for screen readers]
+const REACT_EMOJI = [['clap', '👏', 'Applause'], ['wow', '😮', 'Wow'], ['heart', '❤️', 'Love']];
 
 // Picks the biggest word-tile size at which every player's words fit without scrolling.
 // Set on the element directly (Preact leaves it alone, since the className it renders never changes).

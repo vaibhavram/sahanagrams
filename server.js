@@ -169,6 +169,17 @@ const isWatcher = (room, pid) => room.watchers.some((w) => w.id === pid);
 // turned into JSON once per change, not once per player. Undo-only details stay on the server.
 // forWatchers: watchers can look at word histories any time, players only while paused or at the end,
 // so only watchers' copy carries them during play.
+// Emoji reactions to words (Vaibhav, 2026-12-02): g.reacts = { wid: { clap|wow|heart: [pid, ...] } }.
+// Kept by word id, so a word that comes back after an undo keeps its reactions; a new word starts with none.
+const REACTS = ['clap', 'wow', 'heart'];
+function reactsOnTable(room) {
+  const g = room.game, out = {};
+  if (!g || !g.reacts) return out;
+  for (const p of room.players) for (const w of p.words) if (g.reacts[w.id]) out[w.id] = g.reacts[w.id];
+  return out;
+}
+const reactLimit = limiter(20, 10e3); // per person: plenty for real use, not for spamming everyone's screen
+
 function snapshot(room, forWatchers = false) {
   const g = room.game;
   const on = new Set();
@@ -194,6 +205,7 @@ function snapshot(room, forWatchers = false) {
       bigSwing: g.bigSwing || null,
       missed: g.over ? R.missedWord(g) : null, // only at the end, so it's no hint
       origins: forWatchers || g.paused || g.over ? g.origins || {} : undefined, // how each word was made (tap a word)
+      reacts: reactsOnTable(room), // { wid: { clap: [pid, ...], ... } }, words on the table only
       endsIn: endsIn(room), // ms until the game ends by itself (counting from the last flip), or null
       // undo/accept: whether that move can be overturned now without touching any move since
       log: g.log.map((x) => {
@@ -720,6 +732,25 @@ const ACTIONS = {
     const word = String(b.word || '').toUpperCase();
     if (!/^[A-Z]{2,30}$/.test(word)) fail('That’s not a word.');
     return define(word);
+  },
+
+  // react to a word on the table, or take the reaction back (on: false). Players and watchers alike.
+  react(b) {
+    const { room, me } = auth(b);
+    needGame(room);
+    const g = room.game;
+    if (!REACTS.includes(b.emoji)) fail('Unknown reaction.');
+    if (!room.players.some((p) => p.words.some((w) => w.id === b.wid))) fail('That word isn’t on the table any more.');
+    if (!reactLimit(room.code + ':' + me.id)) fail('Easy there! Try again in a moment.', 429);
+    const r = ((g.reacts ||= {})[b.wid] ||= {});
+    const list = (r[b.emoji] ||= []);
+    const on = b.on === undefined ? !list.includes(me.id) : !!b.on;
+    if (on && !list.includes(me.id)) list.push(me.id);
+    if (!on) r[b.emoji] = list.filter((id) => id !== me.id);
+    if (!r[b.emoji].length) delete r[b.emoji];
+    if (!Object.keys(r).length) delete g.reacts[b.wid];
+    changed(room);
+    return { ok: true, on };
   },
 
   publicRooms() {

@@ -35,7 +35,9 @@ const FILL_MS = Number(process.env.FILL_MS) || 20000;        // a public lobby a
 const FILL_JITTER = FILL_MS / 2;                             // …each at a random time after that
 const HOUSE_GRACE = Number(process.env.HOUSE_GRACE_MS) || 12000; // house games go once nobody's looked at the home screen for this long
 const HOUSE_START_MS = Number(process.env.HOUSE_START_MS) || 5000; // a house game starts this long after a person joins
-const HOUSE_TARGETS = [800, 1200, 1600];                     // the house games' bot ratings, spread across the range
+const HOUSE_RANGE = [800, 1600];   // the house games' bot ratings, spread evenly across this (±100 at random)
+const HOUSE_GAMES = [2, 4];        // how many house games at a time, at random (Vaibhav: so it doesn't look so obviously bots)
+const HOUSE_BOTS = [2, 5];         // bots in each, at random
 const ORPHAN_MS = 5 * 60e3;                                  // a room with bot accounts and no person here this long is dropped
 fs.mkdirSync(STATE_DIR, { recursive: true });
 
@@ -798,8 +800,8 @@ const ACTIONS = {
 // is in one room at a time. Two ways in:
 //  1. Filling: a person's public lobby with nobody else in it for FILL_MS gets 2 bots near the host's
 //     rating, at random times after that (room.fill). Once per room; someone joining stops the rest.
-//  2. House games: when someone's on the home screen and no public lobby is open, 3 public lobbies of 2 bots
-//     each appear (ratings near HOUSE_TARGETS; room.auto, no host). A person joining starts the game
+//  2. House games: when someone's on the home screen and no public lobby is open, 2 to 4 public lobbies of
+//     2 to 5 bots each appear (ratings spread across HOUSE_RANGE; room.auto, no host). A person joining starts the game
 //     HOUSE_START_MS later, with the first person as host from then on. Unjoined house games go once nobody
 //     has looked at the home screen for HOUSE_GRACE (its list is checked every 4 s).
 let homeSeen = Date.now(); // the last time anyone's home screen asked for the open games
@@ -818,8 +820,11 @@ function houseGames() {
   const open = [...rooms.values()].some((r) => r.public && r.phase === 'lobby' && active(r).length < MAX_PLAYERS && (r.auto || online(r, r.hostId)));
   if (open) return;
   const used = acctsInUse();
-  for (const target of HOUSE_TARGETS) {
-    const bots = pickBots(target, 2, used);
+  const between = ([lo, hi]) => lo + Math.floor(Math.random() * (hi - lo + 1));
+  const n = between(HOUSE_GAMES);
+  for (let i = 0; i < n; i++) {
+    const target = HOUSE_RANGE[0] + ((HOUSE_RANGE[1] - HOUSE_RANGE[0]) * i) / (n - 1) + (Math.random() * 200 - 100);
+    const bots = pickBots(target, between(HOUSE_BOTS), used);
     if (bots.length < 2) break;
     const code = makeCode();
     rooms.set(code, { code, hostId: null, auto: true, settings: R.cleanSettings({}), public: true, phase: 'lobby',

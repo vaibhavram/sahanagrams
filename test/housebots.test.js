@@ -48,13 +48,15 @@ test('house games: 3 bot lobbies when nothing’s open, gone once nobody’s loo
     const guest = api(server.base);
     const state = stateOf(server.base);
     let list = (await guest('publicRooms', {})).rooms;
-    assert.equal(list.length, 3, JSON.stringify(list));
-    assert.ok(list.every((r) => r.house && r.open && r.phase === 'lobby' && r.players.length === 2 && r.botNames.length === 2));
+    // 2 to 4 games of 2 to 5 bots, at random
+    assert.ok(list.length >= 2 && list.length <= 4, JSON.stringify(list));
+    assert.ok(list.every((r) => r.house && r.open && r.phase === 'lobby' && r.players.length >= 2 && r.players.length <= 5 && r.botNames.length === r.players.length));
     const names = list.flatMap((r) => r.players);
-    assert.equal(new Set(names).size, 6); // a bot is in one game at a time
+    assert.equal(new Set(names).size, names.length); // a bot is in one game at a time
+    // spread from about 800 to about 1600: the weakest game's bots near the bottom, the strongest's near the top
     const start = startOf(server.dir);
-    const levels = list.map((r) => r.players.map(start).reduce((a, b) => a + b) / 2).sort((a, b) => a - b);
-    assert.ok(Math.abs(levels[0] - 800) <= 100 && Math.abs(levels[1] - 1200) <= 100 && Math.abs(levels[2] - 1600) <= 100, levels.join());
+    const levels = list.map((r) => r.players.map(start).reduce((a, b) => a + b) / r.players.length).sort((a, b) => a - b);
+    assert.ok(levels[0] <= 1000 && levels.at(-1) >= 1400, levels.join());
     // looking again doesn't make more
     assert.deepEqual((await guest('publicRooms', {})).rooms.map((r) => r.code).sort(), list.map((r) => r.code).sort());
 

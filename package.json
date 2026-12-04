@@ -19,6 +19,7 @@
     "node": ">=24"
   },
   "devDependencies": {
-    "puppeteer-core": "^25.19.0"
+    "puppeteer-core": "^25.19.0",
+    "railway": "^3.20.3"
   }
 }

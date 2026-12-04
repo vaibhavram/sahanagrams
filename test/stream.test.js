@@ -10,8 +10,10 @@ import zlib from 'node:zlib';
 import { startServer, api, stateOf, sleep } from './helpers.js';
 
 test('Railway starts node directly, so SIGTERM reaches the server on a deploy', () => {
-  const cfg = JSON.parse(fs.readFileSync(new URL('../railway.json', import.meta.url)));
-  assert.equal(cfg.deploy.startCommand, 'node server.js');
+  const cfg = fs.readFileSync(new URL('../.railway/railway.ts', import.meta.url), 'utf8');
+  assert.match(cfg, /start: "node server\.js"/);
+  assert.match(cfg, /volumeMounts: \{ "\/data": /); // the volume with the games and the database stays attached
+  assert.ok(!fs.existsSync(new URL('../railway.json', import.meta.url)), 'the old config file is gone');
 });
 
 // a raw stream: chunks (decompressed if gzipped) appended to .text, with the response headers

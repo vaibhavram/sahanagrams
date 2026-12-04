@@ -177,7 +177,11 @@ test('finished games count toward each signed-in player’s stats; the report su
 test('starting rooms is limited per person (IP)', async () => {
   const s2 = await startServer({ CREATE_LIMIT: '3/600' });
   try {
-    const post = api(s2.base);
+    // one fixed address: under load, localhost can connect over IPv4 one time and IPv6 the next
+    const post = async (action, body) => {
+      const r = await fetch(`${s2.base}/api/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.7' }, body: JSON.stringify(body) });
+      return { status: r.status, ...(await r.json()) };
+    };
     for (let i = 0; i < 3; i++) assert.equal((await post('create', { name: 'Ana' })).status, 200);
     const r = await post('create', { name: 'Ana' });
     assert.equal(r.status, 429);

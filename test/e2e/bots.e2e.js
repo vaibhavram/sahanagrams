@@ -20,6 +20,8 @@ test('each bot’s level shows next to its name in the player cards', async () =
     assert.deepEqual(tags, [['Vaibhav (you)', null], ['Bot 1', 'Easy'], ['Bot 2', 'Normal'], ['Bot 3', 'Hard']]);
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     assert.deepEqual(await text(page, '.player .bot-level'), ['Easy', 'Normal', 'Hard']);
+    // the robot icon after every bot's name, none after people's (Vaibhav, 2026-12-04)
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.player-head > div')].map((d) => !!d.querySelector('.bot-ico'))), [false, true, true, true]);
     await sleep(200);
     assert.deepEqual(env.errors(), []);
   } finally { await env.stop(); }

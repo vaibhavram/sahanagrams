@@ -2,7 +2,7 @@
 // out instead of piling up), and the lobby is two columns on a laptop so Start game is in view.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, apiGame, flipOnce, sleep } from './browser.js';
+import { setup, apiGame, flipOnce, sleep, findMove } from './browser.js';
 
 // how many pairs of middle tiles cover a good part of each other, and the tiles' size
 const crowding = (page) => page.evaluate(() => {
@@ -61,6 +61,75 @@ test('the lobby: two columns on a laptop with Start game in view, one column on 
     l = await layout();
     assert.ok(l.settingsY > l.playersY && l.startBottom > l.settingsY, 'one column: ' + JSON.stringify(l));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
+    assert.deepEqual(env.errors(), []);
+  } finally { await env.stop(); }
+});
+
+// a 6-player game played through the API: short words from the middle until one tile is left in the bag
+// (the last flip starts a 10 s end clock, so the test flips it once the page is open, then pauses)
+async function sixPlayers(env) {
+  const names = ['Vaibhav', 'Ana', 'Kim', 'Leo', 'Priya', 'Theodora_Long'];
+  const { code, tokens } = await apiGame(env, names, { autoFlip: 0 });
+  for (let i = 0; i < 1000; i++) {
+    const s = await env.state(code, tokens.Vaibhav);
+    const m = s.game.pool.length >= 3 && findMove(s, { poolOnly: true });
+    // the last tiles stay in the middle, so a word can still be made and the game doesn't end itself
+    if (m && m.word.length <= 5 && s.game.bagLeft > 10 && (await env.post('claim', { code, token: tokens[names[i % 6]], word: m.word })).status === 200) continue;
+    if (s.game.bagLeft <= 1) break;
+    if (!(await flipOnce(env, code, tokens))) break;
+  }
+  assert.equal((await env.state(code, tokens.Vaibhav)).game.bagLeft, 1, 'one tile left in the bag');
+  return { code, tokens };
+}
+
+test('game screen fits: the header on one row at 1024, End it never under the word bar, word tiles as big as fit, the play by play fades', async () => {
+  const env = await setup();
+  try {
+    const { code, tokens } = await sixPlayers(env);
+    const page = await env.open(code, tokens.Vaibhav, { width: 1024, height: 720 });
+    await flipOnce(env, code, tokens);
+    await env.post('pause', { code, token: tokens.Vaibhav }); // stops the end clock
+    await page.waitForSelector('.turn-row .btn.ghost'); // the bag is empty: "Nobody can make a word? End it"
+    const look = () => page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      const btns = [...document.querySelectorAll('header .head-right .btn')].map((b) => b.getBoundingClientRect().top);
+      const p = document.querySelector('.players');
+      return { endBottom: r('.turn-row .btn.ghost').bottom, barTop: r('.bar').top, headRows: new Set(btns.map(Math.round)).size,
+        lw: parseFloat(getComputedStyle(p).getPropertyValue('--lw')), fits: p.scrollHeight <= p.clientHeight + 1, logMore: document.querySelector('.log ol').classList.contains('more') };
+    });
+    for (const [w, h] of [[1024, 720], [1024, 768], [1280, 720], [1440, 790], [1280, 640], [1440, 680]]) {
+      await page.setViewport({ width: w, height: h }); await sleep(300);
+      const l = await look();
+      assert.ok(l.endBottom <= l.barTop + 1, `${w}×${h}: End it is above the word bar ` + JSON.stringify(l));
+      assert.equal(l.headRows, 1, `${w}×${h}: header buttons on one row`);
+      assert.ok(l.fits && l.lw >= 19 && l.lw <= 36, `${w}×${h}: words fit ` + JSON.stringify(l));
+      // one pixel bigger wouldn't fit (unless already the biggest)
+      if (l.lw < 36) assert.ok(await page.evaluate((lw) => {
+        const p = document.querySelector('.players');
+        const set = (x) => { p.style.setProperty('--lw', x + 'px'); p.classList.toggle('big', x > 30); p.classList.toggle('tight', x < 27); p.classList.toggle('slim', x < 23); }; // as fitWords does
+        set(lw + 1); const over = p.scrollHeight > p.clientHeight + 1; set(lw); return over;
+      }, l.lw), `${w}×${h}: ${l.lw} is the biggest that fits`);
+      assert.ok(l.logMore, `${w}×${h}: the play by play fades at the bottom`);
+    }
+    // scrolled to the end, no fade
+    await page.evaluate(() => { const ol = document.querySelector('.log ol'); ol.scrollTop = ol.scrollHeight; });
+    await sleep(150);
+    assert.equal(await page.evaluate(() => document.querySelector('.log ol').classList.contains('more')), false);
+    assert.deepEqual(env.errors(), []);
+  } finally { await env.stop(); }
+});
+
+test('two players: word tiles grow to fill the room', async () => {
+  const env = await setup();
+  try {
+    const { code, tokens } = await apiGame(env, ['Vaibhav', 'Ana'], { autoFlip: 0 });
+    for (let i = 0; i < 12; i++) await flipOnce(env, code, tokens);
+    const m = findMove(await env.state(code, tokens.Vaibhav), { poolOnly: true });
+    await env.post('claim', { code, token: tokens.Vaibhav, word: m.word });
+    const page = await env.open(code, tokens.Vaibhav, { width: 1440, height: 900 });
+    await page.waitForSelector('.players .word');
+    await sleep(300);
+    assert.equal(await page.evaluate(() => document.querySelector('.players .word .l').offsetWidth), 36);
     assert.deepEqual(env.errors(), []);
   } finally { await env.stop(); }
 });

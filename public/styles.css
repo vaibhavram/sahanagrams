@@ -27,6 +27,14 @@ header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center
   header { grid-template-columns: 1fr; justify-items: center; }
   .logo, .head-right { grid-column: 1; justify-self: center; }
 }
+/* a small laptop in a game (UI audit, Vaibhav chose "logo on the left", 2026-12-04): centred, the logo left too little
+   room and "Back to lobby" wrapped to a second row, so the logo moves left and everything stays on one row */
+@media (min-width: 981px) and (max-width: 1180px) {
+  .in-game header { grid-template-columns: auto 1fr; }
+  .in-game .logo { grid-column: 1; justify-self: start; justify-content: flex-start; }
+  .in-game .head-right { grid-column: 2; justify-self: end; flex-wrap: nowrap; }
+  .in-game .logo span { width: 32px; height: 36px; font-size: 20px; }
+}
 .logo span {
   width: 38px; height: 42px; display: flex; align-items: center; justify-content: center;
   background: var(--tile); border-radius: 7px; box-shadow: 0 3px 0 var(--tile-edge), 0 5px 8px rgba(42,32,16,.18);
@@ -145,12 +153,12 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .over b { font: 700 22px Fredoka, sans-serif; }
 .over span { font-size: 15px; }
 .tiles { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.bag { position: relative; width: 100%; max-width: 560px; height: 120px; flex: none; }
+.bag { position: relative; width: 100%; max-width: 560px; height: 120px; flex: 0 1 120px; min-height: 44px; } /* gives way first on a short window, so the turn line and "End it" never slide under the word bar */
 .bag div {
   position: absolute; width: 20px; height: 22px; border-radius: 4px; background: #F1E6C8;
   box-shadow: 0 0 0 1px var(--tile-edge), 0 2px 0 #CDBD93, 0 3px 5px rgba(42,32,16,.25);
 }
-.pool { position: relative; width: 100%; flex: 1 1 auto; min-height: 140px; }
+.pool { position: relative; width: 100%; flex: 1 1 auto; min-height: 96px; }
 .pool div {
   position: absolute; width: var(--tw, 48px); height: var(--th, 52px); display: flex; align-items: center; justify-content: center; background: var(--tile);
   border-radius: 8px; box-shadow: 0 4px 0 var(--tile-edge), 0 6px 10px rgba(42,32,16,.25);
@@ -289,6 +297,7 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 /* end of game: leaderboard and awards */
 .results { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px 4px 6px 2px; }
 /* when it can't all fit (short screens), a fade at the bottom shows there's more to scroll to */
+.log ol.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); }
 .results.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
 .results-head { background: var(--ink); color: var(--bg); border-radius: 16px; padding: 9px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; }
 .results-head .btn { flex: none; box-shadow: none; }
@@ -379,23 +388,26 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .watch-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: 150px; background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 700; text-align: left; box-shadow: 0 4px 0 var(--ink); }
 .watch-pop b { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
 
-/* big games: when the words stop fitting, the cards and tiles shrink a step (fitWords in app.js) */
-.players.dense { gap: 7px; }
-.players.dense .player, .players.denser .player { padding: 6px 12px 7px; gap: 2px; }
-.players.dense .player h3, .players.denser .player h3 { font-size: 16px; }
-.players.dense .score, .players.denser .score { font-size: 19px; }
-.players.dense .word { padding: 2px 2px 5px; gap: 4px; }
-.players.dense .word .l { width: 23px; height: 26px; font-size: 15px; border-radius: 4px; box-shadow: 0 2px 0 var(--tile-edge), 0 4px 5px rgba(42,32,16,.15); }
-.players.denser { gap: 3px; }
-/* the tightest size (6 players on a short screen): slimmer cards around the words */
-.players.denser .player { padding: 3px 10px 4px; gap: 0; border-radius: 12px; }
-.players.denser .player h3 { font-size: 14px; line-height: 1.2; }
-.players.denser .score { font-size: 16px; line-height: 1.2; }
-.players.denser .score small { font-size: 12px; }
-.players.denser .words { gap: 1px 3px; }
-.players.denser .word { padding: 1px 1px 3px; gap: 3px; border-radius: 9px; }
-.players.denser .word > span:first-child { gap: 1px; }
-.players.denser .word .l { width: 19px; height: 22px; font-size: 13px; border-radius: 4px; box-shadow: 0 2px 0 var(--tile-edge), 0 3px 4px rgba(42,32,16,.15); }
+/* word tiles fit exactly (fitWords in app.js sets --lw, 19 to 36 px): roomy when there's space, slimmer cards when not */
+.players .word .l { width: var(--lw, 27px); height: calc(var(--lw, 27px) * 1.11); font-size: calc(var(--lw, 27px) * .63); border-radius: calc(var(--lw, 27px) * .19); }
+.players.big .player h3 { font-size: 20px; }
+.players.big .words { gap: 4px 8px; }
+.players.tight { gap: 7px; }
+.players.tight .player { padding: 6px 12px 7px; gap: 2px; }
+.players.tight .player h3 { font-size: 16px; }
+.players.tight .score { font-size: 19px; }
+.players.tight .word { padding: 2px 2px 5px; gap: 4px; }
+.players.tight .word .l { box-shadow: 0 2px 0 var(--tile-edge), 0 4px 5px rgba(42,32,16,.15); }
+/* the tightest (6 players on a short screen): slimmer cards around the words */
+.players.slim { gap: 3px; }
+.players.slim .player { padding: 3px 10px 4px; gap: 0; border-radius: 12px; }
+.players.slim .player h3 { font-size: 14px; line-height: 1.2; }
+.players.slim .score { font-size: 16px; line-height: 1.2; }
+.players.slim .score small { font-size: 12px; }
+.players.slim .words { gap: 1px 3px; }
+.players.slim .word { padding: 1px 1px 3px; gap: 3px; border-radius: 9px; }
+.players.slim .word > span:first-child { gap: 1px; }
+.players.slim .word .l { box-shadow: 0 2px 0 var(--tile-edge), 0 3px 4px rgba(42,32,16,.15); }
 /* words the word list turned down (players can accept them while paused) */
 .log li.rejected { background: transparent; border: 1.5px dashed var(--field); font-weight: 400; color: var(--muted); }
 .log li.rejected:first-child { background: transparent; }
@@ -490,7 +502,8 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .og-title { display: flex; align-items: center; gap: 8px; font: 700 18px Fredoka, sans-serif; }
 .og-sub { font-size: 13px; color: var(--muted); font-weight: 700; margin-top: 2px !important; }
 .og-names { font-size: 14px; margin-top: 4px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.people .bot-tag { font-size: 11.5px; padding: 1px 7px; vertical-align: 1px; }
+.people .bot-ico, .player-head .bot-ico { width: 16px; height: 16px; margin-left: -2px; }
+.board .who .bot-ico { vertical-align: -1px; }
 /* Open games roster (Vaibhav, 2026-12-03): two columns of name ... rating, a robot after bots' names */
 .og-roster { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; margin-top: 6px; max-width: 340px; }
 .og-p { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; padding: 1px 0; border-bottom: 1px dotted var(--line); }

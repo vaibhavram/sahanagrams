@@ -655,8 +655,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
       <h3>Players · ${people.length}</h3>
       <ul class="people">
         ${people.map((p) => html`<li key=${p.id} class=${(p.id === room.me ? 'me' : '') + (p.online ? '' : ' off')}>
-          ${p.name}${p.id === room.me ? ' (you)' : ''}${p.id === room.hostId && html`<span class="tag">Host</span>`}
-          ${p.acct && html`<span class="tag dim bot-tag">Bot</span>`}
+          ${p.name}${p.id === room.me ? ' (you)' : ''}${p.bot && BOT_ICON}${p.id === room.hostId && html`<span class="tag">Host</span>`}
           ${p.bot && !p.acct && isHost && html`<span class="strength" role="radiogroup" aria-label=${p.name + ' strength'}>
             ${STRENGTHS.map(([v, label]) => html`<button type="button" role="radio" aria-checked=${p.strength === v ? 'true' : 'false'}
               class=${p.strength === v ? 'on' : ''} onClick=${() => setStrength(p.id, v)}>${label}</button>`)}
@@ -694,14 +693,14 @@ function Lobby({ room, onLeave, onEdit, act }) {
 }
 
 // ───────────────────────── game
-// a small robot after a bot's name (Open games); its title says "Bot" for screen readers and on hover
+// a small robot after a bot's name, everywhere a bot is named (Vaibhav, 2026-12-04: instead of a "Bot" tag): Open games,
+// the lobby, player cards, the end screen and past games. Its title says "Bot" for screen readers and on hover.
 const BOT_ICON = html`<svg class="bot-ico" viewBox="0 0 16 16" width="13" height="13" role="img" aria-label="Bot"><title>Bot</title><rect x="2.5" y="5" width="11" height="8.5" rx="2.5" fill="currentColor" /><rect x="7.25" y="1.5" width="1.5" height="3.5" fill="currentColor" /><circle cx="8" cy="1.7" r="1.3" fill="currentColor" /><circle cx="6" cy="9.2" r="1.3" fill="#FFFDF5" /><circle cx="10" cy="9.2" r="1.3" fill="#FFFDF5" /></svg>`;
 const tilesOf = (text) => html`<span class="mini">${text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>`;
 
-// End of game: the leaderboard, the longest word on the table, and the steal that moved the scores most.
-function Results({ room, onAgain }) {
-  const g = room.game;
-  // a fade at the bottom while there's more below (only on screens too short to show it all)
+// A scrolling box gets the class "more" (a fade at the bottom, in styles.css) while there's more below it:
+// the end screen on short screens, and the play by play (UI audit, 2026-12-04).
+function useMoreBelow() {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -712,6 +711,13 @@ function Results({ room, onAgain }) {
     addEventListener('resize', check);
     return () => { el.removeEventListener('scroll', check); removeEventListener('resize', check); };
   });
+  return ref;
+}
+
+// End of game: the leaderboard, the longest word on the table, and the steal that moved the scores most.
+function Results({ room, onAgain }) {
+  const g = room.game;
+  const ref = useMoreBelow(); // a fade at the bottom while there's more below (only on screens too short to show it all)
   const you = (pid, name) => (pid === room.me ? 'You' : name);
   const board = room.players.map((p) => ({ p, pts: score(p) })).sort((a, b) => b.pts - a.pts);
   const rank = (i) => board.findIndex((r) => r.pts === board[i].pts) + 1; // ties share a place
@@ -724,7 +730,7 @@ function Results({ room, onAgain }) {
     <div class="results-head"><div><h2 id="results-h">Game over</h2><p>${winnerText(room)} <span class="hint">Tap any word to see how it was made.</span></p></div>
       ${onAgain && html`<button type="button" class="btn primary sm" onClick=${onAgain}>Play again</button>`}</div>
     <ol class="board">${board.map((r, i) => html`<li key=${r.p.id} class=${rank(i) === 1 && r.pts > 0 ? 'top' : ''}>
-      <span class="place">${rank(i)}</span><span class="who">${r.p.name}${r.p.id === room.me ? ' (you)' : ''}</span>
+      <span class="place">${rank(i)}</span><span class="who">${r.p.name}${r.p.id === room.me ? ' (you)' : ''}${r.p.bot && BOT_ICON}</span>
       <span class="n">${r.p.words.length} ${r.p.words.length === 1 ? 'word' : 'words'}</span><b>${r.pts}<small> pts</small></b>
     </li>`)}</ol>
     ${g.missed && html`<div class="award"><h3>Biggest missed word</h3>
@@ -1024,6 +1030,7 @@ function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: 
   }, []);
   // late in a big game the words may not fit: shrink the tiles a step or two until they do
   const playersRef = useRef(null);
+  const logRef = useMoreBelow(); // the play by play fades out at the bottom while there's more below
   useLayoutEffect(() => fitWords(playersRef.current));
   useEffect(() => {
     const on = () => fitWords(playersRef.current);
@@ -1101,7 +1108,7 @@ function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: 
 
       <section class="log" aria-labelledby="log-h">
         <h2 id="log-h">Play by play</h2>
-        <ol>${g.log.map((e) => html`<li key=${e.id} data-lwid=${e.wid} class=${e.undone ? 'undone' : e.t === 'rejected' ? 'rejected' : ''}>
+        <ol ref=${logRef}>${g.log.map((e) => html`<li key=${e.id} data-lwid=${e.wid} class=${e.undone ? 'undone' : e.t === 'rejected' ? 'rejected' : ''}>
           <span class="txt">${logText(e, room.me)}</span>
           ${e.undone && html`<span class="note">undone${e.undone.name ? ' by ' + e.undone.name : ''}</span>`}
           ${e.accepted && !e.undone && html`<span class="note">accepted${e.accepted.name ? ' by ' + e.accepted.name : ''}</span>`}
@@ -1120,8 +1127,8 @@ function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: 
           return html`<section key=${p.id} class=${'player' + (flipping ? ' flipping' : '') + (p.online && !p.left ? '' : ' off')}>
             <div class="player-head">
               <div>
-                <h3>${p.name}${p.id === room.me ? ' (you)' : ''}</h3>
-                ${p.bot && html`<span class="tag dim bot-level">${p.acct ? 'Bot' : (STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
+                <h3>${p.name}${p.id === room.me ? ' (you)' : ''}</h3>${p.bot && BOT_ICON}
+                ${p.bot && !p.acct && html`<span class="tag dim bot-level">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
                 ${flipping && html`<span class="turn-dot" role="img" aria-label="Flipping" title="Their turn to flip"></span>`}
                 ${p.left && html`<span class="badge dim">Left</span>`}
                 ${isHost && !p.bot && !p.left && p.id !== room.me && html`<button type="button" class="chip-x kick" aria-label=${'Remove ' + p.name} title="Remove from this game" onClick=${() => kick(act, p)}>×</button>`}
@@ -1203,15 +1210,22 @@ const REACT_EMOJI = [['clap', '👏', 'Applause'], ['wow', '😮', 'Wow'], ['hea
 
 // Picks the biggest word-tile size at which every player's words fit without scrolling.
 // Set on the element directly (Preact leaves it alone, since the className it renders never changes).
-const FIT = ['dense', 'denser'];
+// Word tiles fit exactly (UI audit, Vaibhav, 2026-12-04; replacing three fixed sizes, which dropped 6 players to the
+// smallest as soon as the middle size overflowed by a few pixels, and left 2 players' tiles small): the biggest tile
+// from 36 down to 19 px wide that fits, found by halving (about 5 layouts). The cards get slimmer below 27 and 23 px.
+const LW_MAX = 36, LW_MIN = 19;
 function fitWords(el) {
   if (!el) return;
-  el.classList.remove(...FIT);
-  for (const c of FIT) {
-    if (el.scrollHeight <= el.clientHeight + 1) return;
-    el.classList.remove(...FIT);
-    el.classList.add(c);
-  }
+  const set = (w) => {
+    el.style.setProperty('--lw', w + 'px');
+    el.classList.toggle('big', w > 30); el.classList.toggle('tight', w < 27); el.classList.toggle('slim', w < 23);
+  };
+  const fits = () => el.scrollHeight <= el.clientHeight + 1;
+  set(LW_MAX);
+  if (fits()) return;
+  let lo = LW_MIN, hi = LW_MAX; // lo is taken to fit (if even it doesn't, the column scrolls)
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; set(m); if (fits()) lo = m; else hi = m; }
+  set(lo);
 }
 
 // While paused, tapping a word shows how it was made: the first word from the middle, then each

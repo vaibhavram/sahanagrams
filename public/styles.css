@@ -602,8 +602,6 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .signin-hint { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .signin-hint .linkish { color: var(--ink); }
 .opt.disabled { opacity: .55; cursor: not-allowed; }
-.player-head .chip-x.kick { width: 22px; height: 22px; font-size: 14px; margin: 0; opacity: .55; }
-.player-head .chip-x.kick:hover { opacity: 1; }
 .wp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wp-row .chip-x { width: 22px; height: 22px; font-size: 14px; margin: 0; }
 
@@ -632,3 +630,13 @@ a.logo { text-decoration: none; color: inherit; }
 .og-code .l { width: 26px; height: 29px; font-size: 17px; }
 .og-actions { flex: none; width: 112px; display: flex; flex-direction: column; gap: 6px; }
 .og-actions .btn.sm { min-height: 40px; }
+
+/* removing someone (host): a × badge on the corner of their chip or card, on hover (Vaibhav, 2026-12-04) */
+.removable { position: relative; }
+.corner-x { position: absolute; top: -9px; right: -9px; z-index: 2; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid #fff;
+  background: var(--ink); color: #fff; font: 800 15px/1 Nunito, sans-serif; display: grid; place-items: center; cursor: pointer;
+  opacity: 0; transition: opacity .12s; }
+.removable:hover > .corner-x, .removable:focus-within > .corner-x { opacity: 1; }
+.corner-x:hover { background: #E5484D; }
+@media (hover: none) { .corner-x { opacity: .8; } }
+.players:has(> .removable) { padding-top: 9px; padding-right: 9px; } /* room for the badge in the scrolling column */

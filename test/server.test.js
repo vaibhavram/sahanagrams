@@ -135,6 +135,26 @@ test('the host can add bots, which flip and call words by themselves', async () 
   assert.ok(botClaimed, 'bot never called a word');
 });
 
+test('the host can remove a bot mid-game: it leaves like a player, its words stay, and the turn passes on', async () => {
+  const a = await post('create', { name: 'Host', settings: { autoFlip: 0 } });
+  const g = await post('join', { name: 'Gus', code: a.code });
+  await post('addBot', { code: a.code, token: a.token });
+  await post('addBot', { code: a.code, token: a.token });
+  assert.equal((await post('start', { code: a.code, token: a.token })).status, 200);
+  await post('pause', { code: a.code, token: a.token }); // the bots sit still
+  let s = await state(a.code, a.token);
+  const [b1, b2] = s.players.filter((p) => p.bot);
+  assert.equal((await post('removeBot', { code: a.code, token: g.token, id: b1.id })).status, 400, 'host only');
+  assert.equal((await post('removeBot', { code: a.code, token: a.token, id: b1.id })).status, 200);
+  s = await state(a.code, a.token);
+  assert.equal(s.phase, 'game');
+  assert.equal(s.players.find((p) => p.id === b1.id).left, true);
+  assert.equal(s.players.find((p) => p.id === b2.id).left, false);
+  assert.notEqual(s.game.flipper, b1.id);
+  assert.equal((await post('removeBot', { code: a.code, token: a.token, id: b1.id })).status, 400, 'already gone');
+  assert.equal((await post('removeBot', { code: a.code, token: a.token, id: s.players.find((p) => p.name === 'Gus').id })).status, 400, 'people are kicked, not removed as bots');
+});
+
 test('invite links serve the page', async () => {
   const r = await fetch(BASE + '/ABCD');
   assert.equal(r.status, 200);

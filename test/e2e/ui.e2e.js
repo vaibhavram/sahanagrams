@@ -133,3 +133,62 @@ test('two players: word tiles grow to fill the room', async () => {
     assert.deepEqual(env.errors(), []);
   } finally { await env.stop(); }
 });
+
+// Removing someone (Vaibhav, 2026-12-04, option B): hover their chip or card, click the × badge on its corner
+test('the host removes people and bots by hovering them and clicking the corner ×', async () => {
+  const env = await setup();
+  try {
+    const a = await env.post('create', { name: 'Vaibhav', settings: { autoFlip: 0 } });
+    const kim = await env.post('join', { code: a.code, name: 'Kim' });
+    await env.post('join', { code: a.code, name: 'Leo' });
+    await env.post('addBot', { code: a.code, token: a.token });
+    await env.post('addBot', { code: a.code, token: a.token });
+    const page = await env.open(a.code, a.token, { width: 1280, height: 720 });
+    await page.waitForSelector('.lobby-main .people li.removable');
+    // say yes to the confirm in the page itself: a real dialog can stall puppeteer when several browsers run at once
+    const asked = () => page.evaluate(() => { window.asked = []; window.confirm = (q) => { window.asked.push(q); return true; }; });
+    await asked();
+    const badge = (sel, name) => page.evaluate((sel, name) => {
+      const box = [...document.querySelectorAll(sel)].find((e) => e.textContent.includes(name));
+      const x = box.querySelector(':scope > .corner-x');
+      if (!x) return null;
+      const r = x.getBoundingClientRect(), b = box.getBoundingClientRect();
+      return { shown: getComputedStyle(x).opacity === '1', corner: Math.abs(r.right - b.right) < 14 && Math.abs(r.top - b.top) < 14 };
+    }, sel, name);
+    const hover = async (sel, name) => (await page.evaluateHandle((sel, name) => [...document.querySelectorAll(sel)].find((e) => e.textContent.includes(name)), sel, name)).hover();
+    // the lobby: hidden until hovered, on the chip's corner; none on the host's own chip
+    await page.mouse.move(2, 2);
+    assert.deepEqual(await badge('.lobby-main .people li', 'Kim'), { shown: false, corner: true });
+    assert.equal(await badge('.lobby-main .people li', 'Vaibhav'), null);
+    await hover('.lobby-main .people li', 'Kim'); await sleep(250);
+    assert.equal((await badge('.lobby-main .people li', 'Kim')).shown, true);
+    await page.click('.lobby-main [aria-label="Remove Kim"]');
+    await page.waitForFunction(() => ![...document.querySelectorAll('.lobby-main .people li')].some((l) => l.textContent.includes('Kim')), { timeout: 8000 });
+    assert.deepEqual(await page.evaluate(() => window.asked.length), 1, 'asked first');
+    assert.equal((await env.post('check', { code: a.code, token: kim.token })).status, 403);
+    // a bot goes straight away in the lobby
+    await hover('.lobby-main .people li', 'Bot 2'); await sleep(200);
+    await page.click('.lobby-main [aria-label="Remove Bot 2"]');
+    await page.waitForFunction(() => ![...document.querySelectorAll('.lobby-main .people li')].some((l) => l.textContent.includes('Bot 2')), { timeout: 8000 });
+    assert.deepEqual(await page.evaluate(() => window.asked.length), 1, 'not asked for a bot in the lobby');
+
+    // the game: the same badge on the card's corner, for bots too
+    await env.post('start', { code: a.code, token: a.token });
+    await env.post('pause', { code: a.code, token: a.token });
+    await page.waitForSelector('.player.removable', { timeout: 8000 });
+    await asked();
+    await page.mouse.move(2, 2); await sleep(200);
+    assert.deepEqual(await badge('.player', 'Bot 1'), { shown: false, corner: true });
+    assert.ok(await page.evaluate(() => { // not cut off by the scrolling column
+      const x = document.querySelector('.player .corner-x').getBoundingClientRect(), col = document.querySelector('.players').getBoundingClientRect();
+      return x.top >= col.top && x.right <= col.right;
+    }), 'the badge fits in the column');
+    await hover('.player', 'Bot 1'); await sleep(250);
+    assert.equal((await badge('.player', 'Bot 1')).shown, true);
+    await page.click('.player [aria-label="Remove Bot 1"]');
+    await page.waitForFunction(() => [...document.querySelectorAll('.player')].find((c) => c.textContent.includes('Bot 1')).textContent.includes('Left'), { timeout: 8000 });
+    assert.deepEqual(await page.evaluate(() => window.asked), ['Remove Bot 1 from this game?'], 'asked mid-game');
+    assert.equal(await badge('.player', 'Bot 1'), null, 'no badge once they’ve left');
+    assert.deepEqual(env.errors(), []);
+  } finally { await env.stop(); }
+});

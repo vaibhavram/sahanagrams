@@ -608,12 +608,14 @@ const ACTIONS = {
     changed(room);
   },
 
+  // the host removes a bot: in the lobby it goes; mid-game it's like leaving (its words stay, its turn passes on;
+  // Vaibhav, 2026-12-04: hosts can remove bots mid-game too)
   removeBot(b) {
     const { room, me } = auth(b);
     needHost(room, me);
-    if (room.phase !== 'lobby') fail('Bots can only be removed in the lobby.');
-    room.players = room.players.filter((p) => !(p.bot && p.id === b.id));
-    changed(room);
+    const bot = room.players.find((p) => p.bot && p.id === b.id && !p.left);
+    if (!bot) fail('That bot isn’t in this game.');
+    removePerson(room, bot, false, true);
   },
 
   start(b) {

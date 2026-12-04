@@ -612,6 +612,13 @@ const ICON = {
 function kick(act, p, onErr = (m) => alert(m)) {
   if (confirm('Remove ' + p.name + ' from this game? They won’t be able to rejoin it.')) act('kick', { id: p.id }).catch((e) => onErr(e.message));
 }
+// a bot: straight away in the lobby, after a confirm mid-game
+function dropBot(act, p, ask, onErr = (m) => alert(m)) {
+  if (!ask || confirm('Remove ' + p.name + ' from this game?')) act('removeBot', { id: p.id }).catch((e) => onErr(e.message));
+}
+// The host removes someone by hovering their chip or card and clicking the × on its corner (Vaibhav, 2026-12-04,
+// option B of three mockups). The chip or card gets class "removable"; touch screens always show the ×.
+const cornerX = (p, onClick) => html`<button type="button" class="corner-x" aria-label=${'Remove ' + p.name} title="Remove from this game" onClick=${onClick}>×</button>`;
 const STRENGTHS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]; // bots, set one by one
 function Lobby({ room, onLeave, onEdit, act }) {
   const [copied, setCopied] = useState('');
@@ -627,11 +634,11 @@ function Lobby({ room, onLeave, onEdit, act }) {
   };
   const start = () => act('start').catch((e) => setErr(e.message));
   const addBot = () => { setErr(''); act('addBot').catch((e) => setErr(e.message)); };
-  const removeBot = (id) => act('removeBot', { id }).catch((e) => setErr(e.message));
   const setStrength = (id, strength) => act('botStrength', { id, strength }).catch((e) => setErr(e.message));
   const watching = room.watchers.some((w) => w.id === room.me);
   const setWatch = (play) => { setErr(''); act('watch', { play }).catch((e) => setErr(e.message)); };
-  const kickBtn = (p) => isHost && !p.bot && p.id !== room.me && html`<button type="button" class="chip-x" aria-label=${'Remove ' + p.name} title="Remove from this game" onClick=${() => kick(act, p, setErr)}>×</button>`;
+  const canRemove = (p) => isHost && p.id !== room.me;
+  const removeX = (p) => canRemove(p) && cornerX(p, () => (p.bot ? dropBot(act, p, false, setErr) : kick(act, p, setErr)));
   // two columns on wide screens (UI audit, Vaibhav, 2026-12-04): the code, invite and settings on the left;
   // players, watchers and the buttons on the right, so Start game is in view on a laptop. One column on phones.
   return html`<section class="card lobby" aria-labelledby="lobby-h">
@@ -653,15 +660,14 @@ function Lobby({ room, onLeave, onEdit, act }) {
     <div class="field" style="gap:10px">
       <h3>Players · ${people.length}</h3>
       <ul class="people">
-        ${people.map((p) => html`<li key=${p.id} class=${(p.id === room.me ? 'me' : '') + (p.online ? '' : ' off')}>
+        ${people.map((p) => html`<li key=${p.id} class=${(p.id === room.me ? 'me' : '') + (p.online ? '' : ' off') + (canRemove(p) ? ' removable' : '')}>
           ${p.name}${p.id === room.me ? ' (you)' : ''}${p.bot && BOT_ICON}${p.id === room.hostId && html`<span class="tag">Host</span>`}
           ${p.bot && !p.acct && isHost && html`<span class="strength" role="radiogroup" aria-label=${p.name + ' strength'}>
             ${STRENGTHS.map(([v, label]) => html`<button type="button" role="radio" aria-checked=${p.strength === v ? 'true' : 'false'}
               class=${p.strength === v ? 'on' : ''} onClick=${() => setStrength(p.id, v)}>${label}</button>`)}
           </span>`}
           ${p.bot && !p.acct && !isHost && html`<span class="tag dim">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
-          ${p.bot && isHost && html`<button type="button" class="chip-x" aria-label=${'Remove ' + p.name} onClick=${() => removeBot(p.id)}>×</button>`}
-          ${kickBtn(p)}
+          ${removeX(p)}
         </li>`)}
         ${isHost && people.length < MAX_SEATS && html`<li class="add"><button type="button" onClick=${addBot}>+ Add bot</button></li>`}
       </ul>
@@ -669,9 +675,9 @@ function Lobby({ room, onLeave, onEdit, act }) {
     ${room.watchers.length > 0 && html`<div class="field" style="gap:10px">
       <h3>Watching · ${room.watchers.length}</h3>
       <ul class="people">
-        ${room.watchers.map((w) => html`<li key=${w.id} class=${(w.id === room.me ? 'me' : '') + (w.online ? '' : ' off')}>
+        ${room.watchers.map((w) => html`<li key=${w.id} class=${(w.id === room.me ? 'me' : '') + (w.online ? '' : ' off') + (canRemove(w) ? ' removable' : '')}>
           ${w.name}${w.id === room.me ? ' (you)' : ''}${w.id === room.hostId && html`<span class="tag">Host</span>`}
-          ${kickBtn(w)}
+          ${removeX(w)}
         </li>`)}
       </ul>
     </div>`}
@@ -1122,14 +1128,15 @@ function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: 
       <div class="players" ref=${playersRef}>
         ${ordered.map((p) => {
           const flipping = p.id === g.flipper && !g.over && !bagEmpty;
-          return html`<section key=${p.id} class=${'player' + (flipping ? ' flipping' : '') + (p.online && !p.left ? '' : ' off')}>
+          const removable = isHost && !p.left && p.id !== room.me && !readOnly;
+          return html`<section key=${p.id} class=${'player' + (flipping ? ' flipping' : '') + (p.online && !p.left ? '' : ' off') + (removable ? ' removable' : '')}>
+            ${removable && cornerX(p, () => (p.bot ? dropBot(act, p, true) : kick(act, p)))}
             <div class="player-head">
               <div>
                 <h3>${p.name}${p.id === room.me ? ' (you)' : ''}</h3>${p.bot && BOT_ICON}
                 ${p.bot && !p.acct && html`<span class="tag dim bot-level">${(STRENGTHS.find(([v]) => v === p.strength) || STRENGTHS[1])[1]}</span>`}
                 ${flipping && html`<span class="turn-dot" role="img" aria-label="Flipping" title="Their turn to flip"></span>`}
                 ${p.left && html`<span class="badge dim">Left</span>`}
-                ${isHost && !p.bot && !p.left && p.id !== room.me && html`<button type="button" class="chip-x kick" aria-label=${'Remove ' + p.name} title="Remove from this game" onClick=${() => kick(act, p)}>×</button>`}
               </div>
               <span class="score">${score(p)}<small> pts</small></span>
             </div>

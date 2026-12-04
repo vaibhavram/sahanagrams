@@ -442,7 +442,7 @@ function Debuts({ list, total }) {
     <div class="db-head"><h2 id="debuts-h">Debuts</h2>${total > 0 && html`<span class="db-count">${total.toLocaleString()} word${total === 1 ? '' : 's'} played</span>`}</div>
     <p class="db-sub">Words played for the first time on Sahanagrams</p>
     <ol class="db-list">${list.map((d, i) => html`<li key=${d.word} class=${'db' + (i === 0 ? ' newest' : '')}>
-      <div class="db-w">${d.from && html`${d.from.map((f, j) => html`${j ? html`<span class="arr">+</span>` : ''}${tilesOf(f)}`)}<span class="arr" aria-label="became">→</span>`}${addedTiles(d.word, d.from)}</div>
+      <div class="db-w">${d.from && html`${d.from.map((f, j) => html`${j ? html`<span class="arr">+</span>` : ''}${tilesOf(f)}`)}`}<span class="to">${d.from && html`<span class="arr" aria-label="became">→</span>`}${addedTiles(d.word, d.from)}</span></div>
       <span class="db-when">${agoText(d.at)}</span>
     </li>`)}</ol>
   </section>`;
@@ -516,7 +516,7 @@ function StatsCard({ user, onSignIn, onOpen }) {
       </button>`)}</div>`}
     ${(st.longest_word || steal) && html`<div class="sc-bests">
       ${st.longest_word && html`<div><span class="sc-label">Longest word</span>${tilesOf(st.longest_word)}</div>`}
-      ${steal && html`<div><span class="sc-label">Best steal <b>+${steal.swing}</b></span><span class="sc-steal">${steal.from.map((f, i) => html`${i ? html`<span class="arr">+</span>` : ''}${tilesOf(f)}`)}<span class="arr">→</span>${tilesOf(steal.word)}</span></div>`}
+      ${steal && html`<div><span class="sc-label">Best steal <b>+${steal.swing}</b></span><span class="sc-steal">${steal.from.map((f, i) => html`${i ? html`<span class="arr">+</span>` : ''}${tilesOf(f)}`)}<span class="to"><span class="arr">→</span>${tilesOf(steal.word)}</span></span></div>`}
     </div>`}
   </section>`;
 }
@@ -529,7 +529,7 @@ function PastSummary({ s, onHome }) {
   const swing = s.seats.filter((x) => x.best_steal).sort((a, b) => b.best_steal.swing - a.best_steal.swing || a.seat - b.seat)[0];
   const longest = s.longest_word && s.seats.find((x) => x.longest_word === s.longest_word);
   const mins = s.started_at ? Math.max(1, Math.round((s.ended_at - s.started_at) / 60000)) : null;
-  const stealTiles = (b) => html`<span class="sc-steal">${b.from.map((f, i) => html`${i ? html`<span class="arr">+</span>` : ''}${tilesOf(f)}`)}<span class="arr">→</span>${tilesOf(b.word)}</span>`;
+  const stealTiles = (b) => html`<span class="sc-steal">${b.from.map((f, i) => html`${i ? html`<span class="arr">+</span>` : ''}${tilesOf(f)}`)}<span class="to"><span class="arr">→</span>${tilesOf(b.word)}</span></span>`;
   return html`<section class="card past-summary" aria-labelledby="past-h">
     <div class="ps-head"><div><h2 id="past-h">Game results</h2>
       <p class="ps-sub">${[whenText(s.ended_at), mins && mins + ' min', s.num_players + ' players', s.bag === 'half' ? 'Half bag' : 'Full bag', ENDED[s.end_reason]].filter(Boolean).join(' · ')}</p></div>
@@ -633,7 +633,10 @@ function Lobby({ room, onLeave, onEdit, act }) {
   const watching = room.watchers.some((w) => w.id === room.me);
   const setWatch = (play) => { setErr(''); act('watch', { play }).catch((e) => setErr(e.message)); };
   const kickBtn = (p) => isHost && !p.bot && p.id !== room.me && html`<button type="button" class="chip-x" aria-label=${'Remove ' + p.name} title="Remove from this game" onClick=${() => kick(act, p, setErr)}>×</button>`;
-  return html`<section class="card" aria-labelledby="lobby-h">
+  // two columns on wide screens (UI audit, Vaibhav, 2026-12-04): the code, invite and settings on the left;
+  // players, watchers and the buttons on the right, so Start game is in view on a laptop. One column on phones.
+  return html`<section class="card lobby" aria-labelledby="lobby-h">
+    <div class="lobby-side">
     <div class="lobby-code">
       <h2 id="lobby-h">Game code</h2>
       <div class="code-tiles" aria-label=${room.code}>
@@ -642,6 +645,12 @@ function Lobby({ room, onLeave, onEdit, act }) {
       <button type="button" class="btn sm" style="font-weight:800" onClick=${copy}>${copied === 'yes' ? 'Copied!' : 'Copy invite'}</button>
       ${copied === 'fail' && html`<p class="invite-text">${invite}</p>`}
     </div>
+    <div class="field lobby-settings" style="gap:8px">
+      <h3>Settings</h3>
+      <ul class="settings-list">${settingLines({ ...room.settings, public: room.public }, people.some((p) => p.bot)).map((l) => html`<li>${l}</li>`)}</ul>
+    </div>
+    </div>
+    <div class="lobby-main">
     <div class="field" style="gap:10px">
       <h3>Players · ${people.length}</h3>
       <ul class="people">
@@ -671,10 +680,6 @@ function Lobby({ room, onLeave, onEdit, act }) {
     <p class="seat-switch">${watching
       ? html`You’re watching. <button type="button" class="linkish" onClick=${() => setWatch(true)} disabled=${people.length >= MAX_SEATS}>Play instead</button>`
       : html`<button type="button" class="linkish" onClick=${() => setWatch(false)}>Just watch instead</button>`}</p>
-    <div class="field" style="gap:8px">
-      <h3>Settings</h3>
-      <ul class="settings-list">${settingLines({ ...room.settings, public: room.public }, people.some((p) => p.bot)).map((l) => html`<li>${l}</li>`)}</ul>
-    </div>
     ${err && html`<p class="err" role="status">${err}</p>`}
     <div class="actions">
       <button type="button" class="btn" onClick=${onLeave}>Leave</button>
@@ -683,6 +688,7 @@ function Lobby({ room, onLeave, onEdit, act }) {
         <button type="button" class="btn primary" onClick=${start} disabled=${people.length < 2}>Start game</button>`
       : room.auto ? html`<p class="waiting">${startsIn != null ? 'Starting in ' + startsIn + 's…' : 'Waiting for someone to join…'}</p>`
       : html`<p class="waiting">Waiting for ${host ? host.name : 'the host'} to start…</p>`}
+    </div>
     </div>
   </section>`;
 }
@@ -729,7 +735,7 @@ function Results({ room, onAgain }) {
       ${longest.map((x) => html`<div class="award-row">${tilesOf(x.w.text)}<span>${you(x.p.id, x.p.name)} · ${maxLen} letters</span></div>`)}
     </div>`}
     ${sw && html`<div class="award"><h3>Biggest swing</h3>
-      <div class="award-row">${sw.from.map((f) => tilesOf(f.text))}<span class="arrow">→</span>${tilesOf(sw.word)}</div>
+      <div class="award-row">${sw.from.map((f) => tilesOf(f.text))}<span class="to"><span class="arrow">→</span>${tilesOf(sw.word)}</span></div>
       <p>${you(sw.pid, sw.name)} turned ${fromText} into ${sw.word}: ${/^(8|11|18)$|^8/.test(String(sw.swing)) ? 'an' : 'a'} ${sw.swing}-point swing.</p>
     </div>`}
   </section>`;
@@ -746,7 +752,10 @@ function winnerText(room) {
   return (room.game.endNote ? room.game.endNote + ' ' : '') + verdict;
 }
 
-const TILE_W = 48, TILE_H = 52; // revealed tile size (matches .pool div in styles.css)
+const TILE_W = 48, TILE_H = 52; // revealed tile size at its biggest (matches .pool div in styles.css)
+// A crowded middle (UI audit, Vaibhav chose "shrink and spread", 2026-12-04): tiles shrink as the middle fills,
+// down to 30 px wide, so that scattered with a gap they all fit; at 25 tiles on a laptop they're still full size.
+const poolTile = (box, n) => Math.max(30, Math.min(TILE_W, Math.floor(Math.sqrt((box.w * box.h) / Math.max(1, n)) / 1.45)));
 
 // ───────────────────────── claim animation
 // After every render, remember where each pool tile and each word's letters are on screen.
@@ -1025,16 +1034,18 @@ function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: 
   const spotsRef = useRef({});
   const spots = spotsRef.current;
   for (const id of Object.keys(spots)) if (!g.pool.some((t) => t.id === id)) delete spots[id];
+  // each new tile takes the most open spot of many tried, and keeps it (as % of the area) until claimed
+  const tw = poolTile(box, g.pool.length), th = Math.round(tw * TILE_H / TILE_W);
   for (const t of g.pool) {
     if (spots[t.id]) continue;
-    const mx = Math.min(45, (TILE_W / 2 + 6) / box.w * 100), my = Math.min(45, (TILE_H / 2 + 8) / box.h * 100);
+    const mx = Math.min(45, (tw / 2 + 6) / box.w * 100), my = Math.min(45, (th / 2 + 8) / box.h * 100);
     let best = null;
-    for (let k = 0; k < 40; k++) {
+    for (let k = 0; k < 150; k++) {
       const c = { x: mx + Math.random() * (100 - 2 * mx), y: my + Math.random() * (100 - 2 * my) };
       let near = Infinity;
       for (const o of Object.values(spots)) near = Math.min(near, Math.hypot((o.x - c.x) * box.w / 100, (o.y - c.y) * box.h / 100));
       if (!best || near > best.near) best = { ...c, near };
-      if (near > TILE_W * 1.6) break;
+      if (near > tw * 1.6) break;
     }
     spots[t.id] = { x: best.x, y: best.y };
   }
@@ -1059,11 +1070,11 @@ function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: 
         <div class="bag" aria-hidden="true">
           ${g.layout.slice(g.total - g.bagLeft).map(([x, y, r]) => html`<div style=${`left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${r}deg)`}></div>`)}
         </div>
-        <div class=${'pool' + (paused ? ' down' : '')} ref=${poolRef}>
+        <div class=${'pool' + (paused ? ' down' : '')} ref=${poolRef} style=${`--tw:${tw}px;--th:${th}px`}>
           ${g.pool.map((t) => {
             const sp = spots[t.id] || { x: 50, y: 50 };
             return html`<div key=${t.id} data-tid=${t.id} data-rot=${t.rot || 0} class=${t.id === g.lastFlip ? 'new' : ''}
-              style=${`left:calc(${sp.x}% - ${TILE_W / 2}px);top:calc(${sp.y}% - ${TILE_H / 2}px);transform:rotate(${t.rot || 0}deg)`}>${t.ch}</div>`;
+              style=${`left:calc(${sp.x}% - ${tw / 2}px);top:calc(${sp.y}% - ${th / 2}px);transform:rotate(${t.rot || 0}deg)`}>${t.ch}</div>`;
           })}
         </div>
         <div class="turn-row">

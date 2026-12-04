@@ -81,7 +81,7 @@ End of game (Vaibhav's request): the left column swaps the tiles and word bar fo
 
 ## Screens and flow
 
-Sign-in screen → Home screen → Settings (host only) → Lobby (big code tiles, copy invite, player list, settings summary; host starts the game, guests wait) → Game → back to lobby. ("Lobby" is a room's waiting room; the screen with Start a new game is the home screen.)
+Sign-in screen → Home screen → Settings (host only) → Lobby (big code tiles, copy invite, player list, settings summary; host starts the game, guests wait) → Game → back to lobby. The lobby is two columns from 900px (UI audit, Vaibhav, 2026-12-04): code, Copy invite and the settings on the left; players, watchers and the buttons on the right, so Start game is in view at 1280×720. On phones it's one column with the settings back between the players and the buttons. Vaibhav kept the home screen's two columns (he turned down three). ("Lobby" is a room's waiting room; the screen with Start a new game is the home screen.)
 
 - Sign-in screen (Vaibhav, 2026-12-01), for signed-out visitors: a big "Sign in with Google" button ("Keep your stats and start public games."), then "or join a friend's game as a guest": name, game code, Join/Spectate. Links at the bottom: "Continue as guest" (remembered in that browser, `sg:guest`) and How to play. Skipped when sign in isn't set up (no `GOOGLE_CLIENT_ID`).
 - Home screen, signed in or as a guest: left card "Hi, <username>" (guests: a name field and a small Sign in link), Start a new game, join with a code, How to play, and at the bottom "Signed in with Google · Sign out" (Vaibhav moved it there, 2026-12-01). Right card: Open games (public rooms), checked every 4 s. Each is titled by its game code in tiles (Vaibhav, 2026-12-01; not "<host>'s game"), with a Waiting/Full/Playing tag, players and settings, and both Join and Spectate (joining a game that's started or full watches it, as with a code). Under 860px they stack.
@@ -120,13 +120,15 @@ It fits a laptop window (checked at 1440×790 and 1280×720) with no page scroll
 Two columns, left 1/3 and right 2/3 (Vaibhav wanted the player panes to get most of the room):
 - **Left:**
   1. Face-down tiles as a loose, randomly rotated cluster at the top.
-  2. Revealed tiles scattered loosely in the open area below. Each new tile picks a spot away from the others and keeps it until claimed (`spots` in `Game`, stored as % of the area).
+  2. Revealed tiles scattered loosely in the open area below. Each new tile picks the most open of up to 150 random spots and keeps it until claimed (`spots` in `Game`, stored as % of the area). A crowded middle shrinks its tiles (UI audit, Vaibhav chose "shrink and spread" over a loose grid, 2026-12-04; `poolTile`): full size (48×52) until the area runs short, down to 30 px wide, so 70 tiles at 1280×720 stay readable (`--tw`/`--th` on `.pool`; `test/e2e/ui.e2e.js`).
   3. The turn pill ("Your turn: press Enter to flip") and the word bar, bottom left. Pressing Enter with an empty box on your turn flips a tile; there is no separate flip button.
   4. The play-by-play under the word bar, in a short box that scrolls. It moved here from the right column so the players get the full height.
 - **Right:**
   - Every player's words, including yours with "(you)", in one vertical column of cards. The cards take the column's full height and scroll by themselves. Word tiles are kept small (27×30) so late-game tables fit. If they still don't fit (6 players, short screens), `fitWords` in app.js steps the cards and tiles down to `dense` (23×26) then `denser` (19×22), whichever is the biggest that fits; past that the column scrolls. For 6 players (2026-12-02) `denser` also slims the cards (less padding, smaller name and score, 3px gaps), and a 6-row leaderboard has slimmer rows. Checked with a full 5-player game, and again with 6: normal size fits at 1280×720 and up, dense at 1366×650, denser at 1280×560.
 
 Under 860px wide it falls back to one column that scrolls, with the play-by-play last.
+
+Keyboard focus is a 3px accent outline (`:focus-visible`; on settings options the whole pill), and buttons darken a little on hover (UI audit, 2026-12-04). Wherever a steal is shown as words → word (stats card, Debuts, end screen), the arrow stays on the line with the new word.
 
 Look: Bananagrams-like cream tiles (#FBF5E6, black Fredoka 700 letters, thick bottom edge), banana background (#FFF4CC), ink #2A2010, accent #F5C518, Nunito body text. Keep on-screen text minimal; Vaibhav removed status lines and filler copy.
 
@@ -222,6 +224,7 @@ Every change gets tests for what it adds or fixes, and nothing ships unless `npm
   - how to play: the home link and the in-game "?", stepping through the cards, keys kept out of the game (`howto`)
   - a deploy mid-game: the updating banner, the game carrying on, and the reload waiting for the game to end (`update`; `env.stopServer()`/`env.startServer()` restart on the same port and state)
   - the sign-in screen, picking a username, a public game found and joined by a guest, removing them, signing out (`accounts`)
+  - a crowded middle staying readable, and the two-column lobby (`ui`)
   Every browser test also fails on any page error.
 - `npm run check` runs both. GitHub runs it on every push (`.github/workflows/test.yml`).
 - `npm run deploy` (`scripts/deploy.sh`) is the way to ship. It refuses if anything is uncommitted, lists the commits it's shipping, runs `npm run check`, waits for a quiet moment (below), then pushes, redeploys on Railway, waits for SUCCESS and checks `/healthz`.

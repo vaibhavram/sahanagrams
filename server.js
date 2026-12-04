@@ -408,6 +408,9 @@ function gameOver(room) {
       bot_skill: p.bot ? botProfileOf(p).skill : null,
       place: 1 + ps.filter((o) => pts(o) > pts(p)).length, score: pts(p), words_played: mine.length, longest_word: longestOf(p.words),
       left_early: p.left ? 1 : 0,
+      // for the results popup (Vaibhav, 2026-12-03): the name shown in that game (guests' too) and the words on
+      // their table at the end, in the order they sit there
+      name: p.name, final_words: JSON.stringify(p.words.map((w) => w.text)),
       best_steal_from: best ? JSON.stringify(best.o.from.map((f) => f.text)) : null, best_steal_word: best ? best.o.word : null, best_steal_swing: best ? best.sw : null,
     };
   });

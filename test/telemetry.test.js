@@ -134,6 +134,9 @@ test('a humans game: every word played, a steal, reject → approve → undo, so
   const swing = (st.word.length - 2) + (m.word.length - 2);
   assert.deepEqual([pb.words_played, pb.score, pb.place, pb.best_steal_word, JSON.parse(pb.best_steal_from), pb.best_steal_swing], [1, st.word.length - 2, 1, st.word, [m.word], swing]);
   assert.deepEqual([pc.left_early, pg.left_early, pg.words_played], [1, 0, 0]);
+  // for the results popup: each seat's name in that game (the guest's too) and the words left on their table
+  assert.deepEqual(seats.map((x) => x.name), ['Ada', 'Bea', 'Cyd', 'Gus']);
+  assert.deepEqual([JSON.parse(pa.final_words), JSON.parse(pb.final_words), JSON.parse(pg.final_words)], [[], [st.word], []]);
   assert.equal(g.winner_userid, bea.id);
   assert.equal(g.is_tie, 0);
 

@@ -231,6 +231,25 @@ test('the biggest missed word is the longest word that could have been made but 
   assert.deepEqual(R.missedWord(st2.g), { word: 'COVER', mid: 'R', from: ['COVE'] });
 });
 
+test('with bots, the missed words and the end check reuse the bots’ search of the board (perf audit, 2026-12-04)', () => {
+  for (const [pool, words] of [['ENTRACSOLI', { a: ['COVE'], b: ['RAIN'] }], ['QZX', { a: [] }], ['R', { a: ['COVE'] }]]) {
+    const own = setup(pool, words), shared = setup(pool, words);
+    R.noteChances(dict, S(), own.g, own.players);
+    const moves = R.botMoves(dict, S(), shared.g, shared.players);
+    assert.ok(moves.complete, pool);
+    R.noteChances(dict, S(), shared.g, shared.players, moves);
+    const lens = (g) => (g.chances || []).map((c) => c.word.length);
+    assert.deepEqual(lens(shared.g), lens(own.g), pool); // the same longest words (ties may differ in order)
+    assert.deepEqual(new Set(shared.g.chances.map((c) => c.word)).size, shared.g.chances.length);
+    // the end check: no moves and an empty bag ends it, any move keeps it going
+    for (const st of [own, shared]) st.g.bag = '';
+    R.endCheck(dict, S(), shared.g, shared.players, moves);
+    R.endCheck(dict, S(), own.g, own.players);
+    assert.equal(!!shared.g.over, !!own.g.over, pool);
+    assert.equal(!!own.g.over, moves.length === 0, pool);
+  }
+});
+
 test('an older word can be undone if nothing since used it; the turn only moves back if nothing happened since', () => {
   const st = setup('CATDOGX', { a: [], b: [] });
   st.g.flipper = 'a';

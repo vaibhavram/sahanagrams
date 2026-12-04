@@ -137,6 +137,7 @@ test('debuts: each word’s first standing play by a person, filled once from th
   assert.equal(store.recentDebuts(10).find((d) => d.word === 'CAT').at, 1000);
   // words played in all: finished games' words
   store.gameFinished({ gameid: 'gw1', room_code: 'ABCD', started_at: 1, ended_at: 2, end_reason: 'timer', lineup: 'humans', words_played: 12 }, []);
+  assert.equal(store.wordsPlayed(), 12); // worked out once, then kept until the next game ends
   store.gameFinished({ gameid: 'gw2', room_code: 'ABCD', started_at: 3, ended_at: 4, end_reason: 'no_words', lineup: 'bots', words_played: 30 }, []);
   store.gameAbandoned({ gameid: 'gw3', room_code: 'ABCD', started_at: 5, lineup: 'humans', words_played: 99 });
   assert.equal(store.wordsPlayed(), 42);

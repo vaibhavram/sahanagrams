@@ -47,7 +47,8 @@ test('signing in, then picking a username: the only name anyone sees', async () 
   const s = await fetch(`${server.base}/events?code=${c.code}&token=${c.token}`);
   const reader = s.body.getReader();
   let txt = '';
-  while (!/data: /.test(txt)) txt += new TextDecoder().decode((await reader.read()).value);
+  const dec = new TextDecoder();
+    while (!/data: \{"me"[^\n]*\n\n/.test(txt)) txt += dec.decode((await reader.read()).value, { stream: true }); // a whole message (the stream is gzipped, so it can come in pieces)
   reader.cancel();
   assert.equal(JSON.parse(txt.split('data: ').pop().split('\n')[0]).players[0].name, 'Vaibhav');
 });
@@ -103,7 +104,8 @@ test('the host removes someone: they can’t come back, and mid-game their words
     const res = await fetch(`${server.base}/events?code=${c.code}&token=${c.token}`);
     const reader = res.body.getReader();
     let txt = '';
-    while (!/data: /.test(txt)) txt += new TextDecoder().decode((await reader.read()).value);
+    const dec = new TextDecoder();
+    while (!/data: \{"me"[^\n]*\n\n/.test(txt)) txt += dec.decode((await reader.read()).value, { stream: true }); // a whole message (the stream is gzipped, so it can come in pieces)
     reader.cancel();
     return JSON.parse(txt.split('data: ').pop().split('\n')[0]);
   };

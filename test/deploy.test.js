@@ -43,10 +43,11 @@ test('a restart mid-game: pages are told, the game is saved, and the downtime do
   const res = await fetch(`${s1.base}/events?code=${a.code}&token=${b.token}`);
   const reader = res.body.getReader();
   let txt = '';
-  while (!/data: \{"me"/.test(txt)) txt += new TextDecoder().decode((await reader.read()).value);
+  const dec = new TextDecoder();
+  while (!/data: \{"me"[^\n]*\n\n/.test(txt)) txt += dec.decode((await reader.read()).value, { stream: true });
   assert.match(txt, new RegExp('event: hello\\ndata: \\{"v":"' + st.version + '"\\}'));
   s1.stop(); // SIGTERM, like a deploy
-  try { for (;;) { const { value, done } = await reader.read(); if (done) break; txt += new TextDecoder().decode(value); } } catch { /* the server went away */ }
+  try { for (;;) { const { value, done } = await reader.read(); if (done) break; txt += dec.decode(value, { stream: true }); } } catch { /* the server went away */ }
   assert.match(txt, /event: restarting/);
 
   // down for 2.5 s, then back with the same saved state

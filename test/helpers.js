@@ -11,12 +11,13 @@ export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 // A fresh server on a random port with an empty state folder. Returns { base, dir (its state folder), stop }.
 // If the port is taken (the server exits), it tries another; it waits up to 20 s for a busy machine.
-// env: extra environment, e.g. googleEnv(fake) or CREATE_LIMIT.
+// env: extra environment, e.g. googleEnv(fake) or CREATE_LIMIT. GRACE_MS is 1 (a closed stream is offline at once)
+// unless a test sets it.
 export async function startServer(env = {}) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const port = env.PORT || 3900 + Math.floor(Math.random() * 3000);
     const dir = env.STATE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'sg-'));
-    const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), STATE_DIR: dir, RAILWAY_VOLUME_MOUNT_PATH: '', ...env }, stdio: process.env.SG_DEBUG ? 'inherit' : 'ignore' }); // SG_DEBUG=1 shows the server's output
+    const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), STATE_DIR: dir, RAILWAY_VOLUME_MOUNT_PATH: '', GRACE_MS: '1', ...env }, stdio: process.env.SG_DEBUG ? 'inherit' : 'ignore' }); // SG_DEBUG=1 shows the server's output
     let exited = false;
     proc.on('exit', () => { exited = true; });
     const base = `http://localhost:${port}`;
@@ -41,9 +42,10 @@ export const stateOf = (base) => async (code, token) => {
   const r = await fetch(`${base}/events?code=${code}&token=${token}`, { signal: ctl.signal });
   const reader = r.body.getReader();
   let buf = '';
+  const dec = new TextDecoder();
   for (;;) {
     const { value } = await reader.read();
-    buf += new TextDecoder().decode(value);
+    buf += dec.decode(value, { stream: true });
     const blocks = buf.split('\n\n').slice(0, -1);
     const m = blocks.find((b) => b.startsWith('data: '));
     if (m) {

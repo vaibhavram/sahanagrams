@@ -148,11 +148,11 @@ async function save() {
 function roomsJson() { const now = Date.now(); for (const r of rooms.values()) r.savedAt = now; return JSON.stringify([...rooms.values()]); }
 function saveAndExit() {
   // tell every open page first, so players see "updating" instead of moves failing
-  for (const c of clients) try { c.res.write('event: restarting\ndata: {}\n\n'); } catch {}
+  for (const c of clients) try { c.write('event: restarting\ndata: {}\n\n'); } catch {}
   try { fs.writeFileSync(STATE_FILE + '.tmp', roomsJson()); fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); }
   catch (e) { console.error('save failed', e); }
   try { store.close(); } catch {}
-  for (const c of clients) try { c.res.end(); } catch {}
+  for (const c of clients) try { c.end(); } catch {}
   setTimeout(() => process.exit(0), 150); // a moment for the notices to go out
   server.close(() => process.exit(0));
 }
@@ -167,10 +167,16 @@ function makeCode() {
   fail('Couldn’t find a free game code. Try again.');
 }
 
-const clients = new Set(); // { res, code, pid }
+const clients = new Set(); // { write, end, code, pid }
+// A dropped stream gets a grace period before its person counts as offline (perf audit, 2026-12-04): Railway
+// ends every stream at 15 minutes and phones blip, and the page is back within a couple of seconds, so
+// nobody's card should dim and no flip turn should skip them meanwhile. "code|pid" → timer.
+const GRACE_MS = Number(process.env.GRACE_MS) || 5000;
+const linger = new Map();
+const lingerKey = (code, pid) => code + '|' + pid;
 const isBot = (room, pid) => room.players.some((p) => p.id === pid && p.bot);
-const online = (room, pid) => isBot(room, pid) || [...clients].some((c) => c.code === room.code && c.pid === pid);
-const connected = (room) => [...clients].some((c) => c.code === room.code);
+const online = (room, pid) => isBot(room, pid) || linger.has(lingerKey(room.code, pid)) || [...clients].some((c) => c.code === room.code && c.pid === pid);
+const connected = (room) => [...clients].some((c) => c.code === room.code) || [...linger.keys()].some((k) => k.startsWith(room.code + '|'));
 const active = (room) => room.players.filter((p) => !p.left);
 const humans = (room) => active(room).filter((p) => !p.bot);
 const people = (room) => [...room.players, ...room.watchers];
@@ -193,6 +199,7 @@ function snapshot(room, forWatchers = false) {
   const g = room.game;
   const on = new Set();
   for (const c of clients) if (c.code === room.code) on.add(c.pid);
+  for (const k of linger.keys()) if (k.startsWith(room.code + '|')) on.add(k.slice(room.code.length + 1));
   return {
     code: room.code,
     hostId: room.hostId,
@@ -257,8 +264,8 @@ function layoutJson(g) {
 }
 function sendTo(c, room, body) {
   const g = room.game;
-  if (g && c.layoutSeed !== g.seed) { c.res.write(`event: layout\ndata: ${layoutJson(g)}\n\n`); c.layoutSeed = g.seed; }
-  c.res.write(`data: {"me":${JSON.stringify(c.pid)},${body.slice(1)}\n\n`);
+  if (g && c.layoutSeed !== g.seed) { c.write(`event: layout\ndata: ${layoutJson(g)}\n\n`); c.layoutSeed = g.seed; }
+  c.write(`data: {"me":${JSON.stringify(c.pid)},${body.slice(1)}\n\n`);
 }
 
 // Sends the new state to everyone in the room. save=false for changes that only matter on screen
@@ -310,8 +317,10 @@ function doFlip(room, byId) {
   R.flip(g);
   if (!g.bag.length) g.endAt = Date.now() + endMs(room); // the last tile: the end clock starts
   g.flipper = nextFlipper(room, byId);
-  R.noteChances(dict, room.settings, g, room.players);
-  R.endCheck(dict, room.settings, g, room.players);
+  // with bots, one search of the board serves the missed-word list, the end check and the bots' next tick
+  const moves = room.players.some((p) => p.bot && !p.left) ? movesNow(room) : null;
+  R.noteChances(dict, room.settings, g, room.players, moves);
+  R.endCheck(dict, room.settings, g, room.players, moves);
 }
 
 function hostGone(room) {
@@ -462,7 +471,8 @@ function removePerson(room, me, watching, kicked = false) {
     if (room.game && room.game.flipper === me.id) room.game.flipper = nextFlipper(room, me.id);
     changed(room);
   }
-  for (const c of clients) if (c.code === room.code && c.pid === me.id) c.res.end();
+  for (const c of clients) if (c.code === room.code && c.pid === me.id) c.end();
+  dropLinger(room.code, me.id);
 }
 
 // ───────────────────────── actions: body → result. Each one ends with changed(room).
@@ -1023,7 +1033,29 @@ setInterval(() => {
 }, Number(process.env.CLOCK_MS) || 500); // tests speed it up
 
 // keeps proxies from closing quiet streams
-setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 25000);
+setInterval(() => { for (const c of clients) c.write(': ping\n\n'); }, 25000);
+
+// Live streams (perf audit, 2026-12-04). Gzipped when the browser accepts it (each message flushed at once;
+// about 5× less data), and ended by the server after a random 10–14 minutes, before Railway's 15-minute cut,
+// so the people in a game don't all drop at the same moment. The page is told to come straight back.
+const SSE_CYCLE_MS = Number(process.env.SSE_CYCLE_MS) || 600000;
+function openStream(req, res) {
+  const gzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', ...(gzip ? { 'Content-Encoding': 'gzip' } : {}) });
+  let out = res;
+  if (gzip) {
+    out = zlib.createGzip({ flush: zlib.constants.Z_SYNC_FLUSH, level: 6, memLevel: 6, windowBits: 14 });
+    out.pipe(res);
+    out.on('error', () => res.destroy());
+  }
+  const c = { write: (s) => { if (!out.writableEnded) out.write(s); }, end: () => { if (!out.writableEnded) out.end(); } };
+  c.cycle = setTimeout(() => { c.write('retry: 250\nevent: reconnect\ndata: {}\n\n'); c.end(); }, SSE_CYCLE_MS * (1 + 0.4 * Math.random()));
+  return c;
+}
+function dropLinger(code, pid) {
+  const k = lingerKey(code, pid);
+  if (linger.has(k)) { clearTimeout(linger.get(k)); linger.delete(k); }
+}
 
 // ───────────────────────── http
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
@@ -1153,17 +1185,25 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/events') {
       const { room, me } = auth({ code: url.searchParams.get('code'), token: url.searchParams.get('token') });
-      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-      res.write(`retry: 1500\nevent: hello\ndata: {"v":"${APP_VERSION}"}\n\n`);
-      const c = { res, code: room.code, pid: me.id };
-      const wasOnline = online(room, me.id);
+      const c = Object.assign(openStream(req, res), { code: room.code, pid: me.id });
+      c.write(`retry: 1500\nevent: hello\ndata: {"v":"${APP_VERSION}"}\n\n`);
+      const wasOnline = online(room, me.id); // back within the grace period: nothing changed for anyone else
+      dropLinger(room.code, me.id);
       clients.add(c);
       if (wasOnline) sendTo(c, room, JSON.stringify(snapshot(room, isWatcher(room, me.id)))); else changed(room, false);
       req.on('close', () => {
         clients.delete(c);
-        const r = rooms.get(c.code);
-        const pl = r && people(r).find((x) => x.id === c.pid);
-        if (pl && !online(r, pl.id)) { pl.offSince = Date.now(); changed(r, false); }
+        clearTimeout(c.cycle);
+        c.end();
+        if ([...clients].some((x) => x.code === c.code && x.pid === c.pid)) return; // still open in another tab
+        dropLinger(c.code, c.pid);
+        const k = lingerKey(c.code, c.pid);
+        linger.set(k, setTimeout(() => {
+          linger.delete(k);
+          const r = rooms.get(c.code);
+          const pl = r && people(r).find((x) => x.id === c.pid);
+          if (pl && !online(r, pl.id)) { pl.offSince = Date.now() - GRACE_MS; changed(r, false); }
+        }, GRACE_MS));
       });
       return;
     }

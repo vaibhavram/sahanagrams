@@ -55,23 +55,28 @@ function useRoom(code, token, onGone) {
   const [updating, setUpdating] = useState(false); // the server said it's restarting for an update
   useEffect(() => {
     if (!code || !token) { setRoom(null); return; }
-    let es, retry, dead = false;
+    let es, retry, dead = false, offTimer = null;
+    // "Reconnecting…" only once the stream has been down a few seconds (perf audit, 2026-12-04): the server
+    // ends each stream every 10–14 minutes and phones and networks blip, and the page is back in about a second
+    const up = () => { clearTimeout(offTimer); offTimer = null; setOnline(true); };
+    const down = () => { if (!offTimer) offTimer = setTimeout(() => { if (!dead) setOnline(false); }, 3500); };
     const open = () => {
       es = new EventSource(`/events?code=${code}&token=${token}`);
+      es.onopen = up;
       // the face-down tile layout comes once per game, before the first state that needs it
       let layout = null;
       es.addEventListener('layout', (e) => { layout = JSON.parse(e.data); });
-      es.addEventListener('hello', (e) => noteVersion(JSON.parse(e.data).v));
+      es.addEventListener('hello', (e) => { up(); noteVersion(JSON.parse(e.data).v); });
       es.addEventListener('restarting', () => setUpdating(true));
       es.onmessage = (e) => {
         const r = JSON.parse(e.data);
         if (r.game) r.game.layout = layout && layout.seed === r.game.seed ? layout.spots : [];
         if (r.game) r.game.endsAt = r.game.endsIn == null ? null : Date.now() + r.game.endsIn; // local clock
         r.startsAt = r.startsIn == null ? null : Date.now() + r.startsIn; // a house game's start, on the local clock
-        setRoom(r); setOnline(true); setUpdating(false);
+        setRoom(r); up(); setUpdating(false);
       };
       es.onerror = () => {
-        setOnline(false);
+        down();
         if (es.readyState !== EventSource.CLOSED) return; // the browser is retrying by itself
         // the server refused the stream: find out whether the seat is gone or it was just a blip
         api('check', { code, token }).then(() => { if (!dead) retry = setTimeout(open, 1500); }, (err) => {
@@ -82,7 +87,7 @@ function useRoom(code, token, onGone) {
       };
     };
     open();
-    return () => { dead = true; clearTimeout(retry); es && es.close(); };
+    return () => { dead = true; clearTimeout(retry); clearTimeout(offTimer); es && es.close(); };
   }, [code, token]);
   return [room, online, updating];
 }

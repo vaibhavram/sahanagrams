@@ -46,7 +46,8 @@ test('stats card: a pitch when signed out, "No games yet", then the game, which 
     await ada.goto(env.base + '/');
     await ada.waitForSelector('.stats-card .sc-game');
     assert.ok(Number(await ada.$eval('.stats-card .sc-r', (e) => e.textContent)) > 1200);
-    assert.deepEqual(await ada.$$eval('.sc-bar b', (bs) => bs.map((x) => x.textContent)), ['1', '1', '1.0', String(move.word.length - 2)]);
+    assert.deepEqual(await ada.$$eval('.sc-bar b', (bs) => bs.map((x) => x.textContent)), ['1', '1', '1', String(move.word.length - 2)]); // games, wins, words debuted (the word Ada made), best score
+    assert.deepEqual(await ada.$$eval('.sc-bar span', (s) => s.map((x) => x.textContent)), ['games', 'wins', 'words debuted', 'best score']);
     assert.match(await ada.$eval('.sc-game', (e) => e.textContent), /1st.*players.*Today.*▲/s);
     // Debuts, under Open games: the word Ada just made, how long ago (no names), and the words played in all
     await ada.waitForSelector('.debuts .db');

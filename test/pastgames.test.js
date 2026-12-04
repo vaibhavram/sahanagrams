@@ -142,3 +142,36 @@ test('debuts: each word’s first standing play by a person, filled once from th
   store.gameAbandoned({ gameid: 'gw3', room_code: 'ABCD', started_at: 5, lineup: 'humans', words_played: 99 });
   assert.equal(store.wordsPlayed(), 42);
 });
+
+test('words debuted: each debut keeps who played it, the stats count them, and older databases get theirs filled in', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sg-debuts-by-')), 'db.sqlite');
+  let store = openStore(file);
+  const ada = store.createUser('s-ada', 'Ada').id, bea = store.createUser('s-bea', 'Bea').id;
+  const ev = (ts, gameid, name, word, extra = {}) => store.gameEvent({ ts, gameid, name, word, ...extra });
+  // from the play-by-play events (the backfill): Ada's CAT, a guest's DOG, Bea's GRAIN
+  ev(1000, 'g1', 'word_played', 'CAT', { userid: ada });
+  ev(1100, 'g1', 'word_played', 'DOG');
+  ev(1200, 'g1', 'word_played', 'GRAIN', { userid: bea });
+  store.backfillDebuts();
+  // as games are played: Ada's RAIN, Bea's repeat of CAT (not a debut)
+  ev(2000, 'g2', 'word_played', 'RAIN', { userid: ada });
+  store.noteDebut('RAIN', 2000, 'g2', [], ada);
+  ev(2100, 'g2', 'word_played', 'CAT', { userid: bea });
+  store.noteDebut('CAT', 2100, 'g2', [], bea);
+  assert.equal(store.stats(ada).debuts, 2);
+  assert.equal(store.stats(bea).debuts, 1);
+  // undoing Bea's GRAIN hands the debut to Ada's later play of it
+  ev(2200, 'g3', 'word_played', 'GRAIN', { userid: ada });
+  ev(2300, 'g1', 'word_undo', 'GRAIN');
+  store.undoDebut('GRAIN', 'g1');
+  assert.deepEqual([store.stats(ada).debuts, store.stats(bea).debuts], [3, 0]);
+  store.close();
+
+  // a database from before debuts kept who played them: filled in from the events on startup
+  const db = new DatabaseSync(file);
+  db.exec('DROP INDEX wd_user; ALTER TABLE word_debuts DROP COLUMN userid');
+  db.close();
+  store = openStore(file);
+  assert.deepEqual([store.stats(ada).debuts, store.stats(bea).debuts], [3, 0]);
+  store.close();
+});

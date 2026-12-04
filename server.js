@@ -373,7 +373,7 @@ function wordEvent(room, name, who, word, stolen) {
   });
   // a person's first-ever play of a word is a debut (bots' plays don't count)
   if (name === 'word_played' && who && !who.bot && room.game && room.game.id) {
-    try { store.noteDebut(word, Date.now(), room.game.id, stolen.map((x) => x.text)); } catch (e) { console.error('debut failed', e.message); }
+    try { store.noteDebut(word, Date.now(), room.game.id, stolen.map((x) => x.text), who.userId || null); } catch (e) { console.error('debut failed', e.message); }
   }
 }
 // the dim_games columns known from the start

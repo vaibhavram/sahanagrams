@@ -473,9 +473,10 @@ function Spark({ vals, w = 200, h = 54 }) {
     <circle cx=${x(vals.length - 1)} cy=${y(vals.at(-1))} r="4" class="now" />
   </svg>`;
 }
-const statBar = (games, wins, place, best) => html`<div class="sc-bar">${[[games, 'games'], [wins, 'wins'], [place, 'avg place'], [best, 'best score']].map(([n, l]) => html`<div><b>${n}</b><span>${l}</span></div>`)}</div>`;
+const statBar = (games, wins, debuts, best) => html`<div class="sc-bar">${[[games, 'games'], [wins, 'wins'], [debuts, 'words debuted'], [best, 'best score']].map(([n, l]) => html`<div><b>${n}</b><span>${l}</span></div>`)}</div>`;
 
-// Under the play card on the home screen: rating and its chart, games / wins / avg place / best score, the last
+// Under the play card on the home screen: rating and its chart, games / wins / words debuted (words they played first on
+// Sahanagrams; Vaibhav, 2026-12-04, replacing avg place) / best score, the last
 // 5 games (tap one for its results), longest word and best steal. A new account: 1200 and "No games yet".
 // Signed out: a faded example and Sign in with Google.
 function StatsCard({ user, onSignIn, onOpen }) {
@@ -484,7 +485,7 @@ function StatsCard({ user, onSignIn, onOpen }) {
       <h2 id="stats-h">Your stats</h2>
       <div class="sc-ghost" aria-hidden="true">
         <div class="sc-rating"><div><div class="sc-r">1347</div><div class="sc-rl">Rating <${Delta} d=${24} /></div></div><${Spark} vals=${[1200, 1236, 1221, 1270, 1262, 1301, 1323, 1347]} /></div>
-        ${statBar(14, 8, '1.6', 47)}
+        ${statBar(14, 8, 9, 47)}
       </div>
       <p class="sc-pitch">Sign in to get a rating and keep your stats: games, wins, your best words and steals.</p>
       <button type="button" class="btn google" onClick=${onSignIn}>${GOOGLE_G}<span>Sign in with Google</span></button>
@@ -498,7 +499,7 @@ function StatsCard({ user, onSignIn, onOpen }) {
     return html`<section class="card stats-card" aria-labelledby="stats-h">
       <h2 id="stats-h">Your stats</h2>
       <div class="sc-rating"><div><div class="sc-r">1200</div><div class="sc-rl">Rating <span class="delta none">starting</span></div></div><${Spark} vals=${[]} /></div>
-      ${statBar(0, 0, '–', '–')}
+      ${statBar(0, 0, 0, '–')}
       <div class="sc-empty"><p class="t">No games yet</p><p>Play your first game and it shows up here, with how it moves your rating. Everyone starts at 1200.</p></div>
     </section>`;
   }
@@ -506,7 +507,7 @@ function StatsCard({ user, onSignIn, onOpen }) {
   return html`<section class="card stats-card" aria-labelledby="stats-h">
     <h2 id="stats-h">Your stats</h2>
     <div class="sc-rating"><div><div class="sc-r">${st.rating ?? 1200}</div><div class="sc-rl">Rating ${last != null ? html`<${Delta} d=${last} />` : html`<span class="delta none">starting</span>`}</div></div><${Spark} vals=${hist} /></div>
-    ${statBar(o.games, o.wins, (o.total_place / o.games).toFixed(1), o.best_score)}
+    ${statBar(o.games, o.wins, st.debuts || 0, o.best_score)}
     ${(st.recent || []).length > 0 && html`<div class="sc-recent"><h3>Recent games</h3>
       ${st.recent.map((g) => html`<button type="button" class="sc-game" onClick=${() => onOpen(g.gameid)} aria-label=${`${ordinal(g.place)} of ${g.players}, ${g.score} points, ${dayText(g.ended_at)}. See the results`}>
         <span class=${'sc-place' + (g.place === 1 ? ' first' : '')}>${ordinal(g.place)}</span>

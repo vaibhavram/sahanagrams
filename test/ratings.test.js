@@ -22,7 +22,13 @@ const fresh = () => openStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 's
 test('rating maths: bots never move, leaving early loses to everyone, newcomers move faster', () => {
   const out = E.rate([{ rating: 1200, score: 10, k: 32 }, { rating: 1200, score: 4, fixed: true }]);
   assert.equal(out[1], 1200);
-  assert.ok(Math.abs(out[0] - 1216) < 1e-9);
+  assert.ok(Math.abs(out[0] - (1200 + 16 * E.margin(10, 4, 0))) < 1e-9);
+  // margin of victory: narrow wins count less than decisive ones; favourites winning big are damped; draws and leavers count 1
+  assert.ok(E.margin(12, 11, 0) < 0.4 && E.margin(31, 11, 0) > 1.1 && E.margin(31, 3, 0) > E.margin(31, 11, 0));
+  assert.ok(E.margin(31, 3, 800) < E.margin(31, 3, 0) * 0.75);
+  assert.equal(E.margin(31, 3, -800), E.margin(31, 3, 0)); // an upset isn't damped
+  assert.equal(E.margin(5, 5, 0), 1);
+  assert.equal(E.margin(5, -Infinity, 0), 1);
   const left = E.rate([{ rating: 1200, score: -Infinity, k: 32 }, { rating: 1200, score: 0, k: 32 }]);
   assert.ok(left[0] < 1200 && left[1] > 1200);
   assert.equal(E.kFor(0), 128);
@@ -34,14 +40,15 @@ test('rating maths: bots never move, leaving early loses to everyone, newcomers 
 test('finished games rate signed-in players; guests and abandoned games don’t count; a replay gives the same ratings', () => {
   const store = fresh();
   const a = store.createUser('g-a', 'Ada').id, b = store.createUser('g-b', 'Bea').id;
-  // Ada beats a Normal bot: up from 1200 by 128 × (1 − 0.5)
+  // Ada beats a Normal bot 10–3: up from 1200 by 128 × (1 − 0.5) × the margin factor
   game(store, [{ userid: a, score: 10 }, { is_bot: 1, bot_level: 'normal', bot_skill: 0.5, score: 3 }]);
-  assert.equal(store.stats(a).rating, 1264);
+  const won = Math.round(1200 + 64 * E.margin(10, 3, 0));
+  assert.equal(store.stats(a).rating, won);
   assert.equal(store.stats(a).rated_games, 1);
   // a guest doesn't count: Ada vs Bea only (Bea new at 1200, Ada 1224); Bea wins
   game(store, [{ userid: a, score: 2 }, { userid: b, score: 9 }, { score: 20 }]);
   const ra = store.stats(a).rating, rb = store.stats(b).rating;
-  assert.ok(rb > 1200 && ra < 1264, `${ra} ${rb}`);
+  assert.ok(rb > 1200 && ra < won, `${ra} ${rb}`);
   // a game with only a guest and one person: not rated
   game(store, [{ userid: a, score: 5 }, { score: 1 }]);
   assert.equal(store.stats(a).rated_games, 2);
@@ -75,7 +82,7 @@ test('a database from before ratings gets the new columns, and its old games are
   db.close();
   assert.equal(store.needsRating(), true);
   assert.equal(store.rateAll(botRating), 1);
-  assert.equal(store.stats(a).rating, 1136); // lost to a Normal bot (no skill stored: rated by its level, 1200)
+  assert.equal(store.stats(a).rating, Math.round(1200 - 64 * E.margin(12, 9, 0))); // lost 9–12 to a Normal bot (no skill stored: rated by its level, 1200)
 });
 
 test('bot accounts: 2 at every 100 from 400 to 2400, made once, rated only against people', async () => {
@@ -103,8 +110,8 @@ test('bot accounts: 2 at every 100 from 400 to 2400, made once, rated only again
   // Ada (1200) beats the 1200 bot account: she moves by her K (128), the bot by its smaller one (48)
   const b12 = at(1200);
   game(store, [{ userid: a, score: 10 }, { userid: b12.id, is_bot: 1, bot_skill: b12.skill, score: 4 }]);
-  assert.equal(store.stats(a).rating, 1264);
-  assert.equal(rated(b12.id).rating, 1176);
+  assert.equal(store.stats(a).rating, Math.round(1200 + 64 * E.margin(10, 4, 0)));
+  assert.ok(Math.abs(rated(b12.id).rating - (1200 - 24 * E.margin(10, 4, 0))) < 1e-9);
   assert.equal(rated(b12.id).games, 1);
   // bot account vs bot account, and vs an unnamed bot: nothing moves, but the games are looked at
   const b20 = at(2000), b4 = at(400);
@@ -117,8 +124,8 @@ test('bot accounts: 2 at every 100 from 400 to 2400, made once, rated only again
   const r0 = store.stats(a).rating;
   game(store, [{ userid: a, score: 0 }, { userid: b20.id, is_bot: 1, bot_skill: b20.skill, score: 9 }, { userid: b4.id, is_bot: 1, bot_skill: b4.skill, score: 5 }]);
   const e20 = E.expected(2000, r0), e4 = E.expected(400, r0);
-  assert.ok(Math.abs(rated(b20.id).rating - Math.round(2000 + 48 * (1 - e20))) <= 1);
-  assert.ok(Math.abs(rated(b4.id).rating - Math.round(400 + 48 * (1 - e4))) <= 1);
+  assert.ok(Math.abs(rated(b20.id).rating - (2000 + 48 * E.margin(9, 0, 2000 - r0) * (1 - e20))) <= 1);
+  assert.ok(Math.abs(rated(b4.id).rating - (400 + 48 * E.margin(5, 0, 400 - r0) * (1 - e4))) <= 1);
   assert.ok(store.stats(a).rating < r0);
   // a replay starts bots from their starting rating again and gets the same answer
   const snap = store.bots().map((b) => [b.username, b.rating]);

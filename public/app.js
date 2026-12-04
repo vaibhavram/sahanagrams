@@ -72,7 +72,6 @@ function useRoom(code, token, onGone) {
         const r = JSON.parse(e.data);
         if (r.game) r.game.layout = layout && layout.seed === r.game.seed ? layout.spots : [];
         if (r.game) r.game.endsAt = r.game.endsIn == null ? null : Date.now() + r.game.endsIn; // local clock
-        r.startsAt = r.startsIn == null ? null : Date.now() + r.startsIn; // a house game's start, on the local clock
         setRoom(r); up(); setUpdating(false);
       };
       es.onerror = () => {
@@ -620,7 +619,6 @@ function Lobby({ room, onLeave, onEdit, act }) {
   const isHost = room.hostId === room.me;
   const people = room.players.filter((p) => !p.left);
   const host = room.players.find((p) => p.id === room.hostId);
-  const startsIn = useCountdown(room.startsAt); // a house game (bots waiting for a person) starts by itself
   const link = location.origin + '/' + room.code;
   const invite = 'Come play Sahanagrams with me! ' + link;
   const copy = () => {
@@ -686,7 +684,6 @@ function Lobby({ room, onLeave, onEdit, act }) {
       ${isHost ? html`
         <button type="button" class="btn" onClick=${onEdit}>Edit settings</button>
         <button type="button" class="btn primary" onClick=${start} disabled=${people.length < 2}>Start game</button>`
-      : room.auto ? html`<p class="waiting">${startsIn != null ? 'Starting in ' + startsIn + 's…' : 'Waiting for someone to join…'}</p>`
       : html`<p class="waiting">Waiting for ${host ? host.name : 'the host'} to start…</p>`}
     </div>
     </div>

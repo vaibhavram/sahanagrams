@@ -41,9 +41,9 @@ test('a public lobby alone for a while gets 2 bots near the host’s rating; not
   } finally { server.stop(); fake.stop(); }
 });
 
-test('house games: 3 bot lobbies when nothing’s open, gone once nobody’s looking, and a person joining starts one', async () => {
+test('house games: bot lobbies when nothing’s open, gone once nobody’s looking, and whoever joins or watches one first is its host', async () => {
   const fake = await fakeGoogle();
-  const server = await startServer({ ...googleEnv(fake), ...FAST, FILL_MS: '600000', HOUSE_GRACE_MS: '800', HOUSE_START_MS: '500' });
+  const server = await startServer({ ...googleEnv(fake), ...FAST, FILL_MS: '600000', HOUSE_GRACE_MS: '800' });
   try {
     const guest = api(server.base);
     const state = stateOf(server.base);
@@ -67,25 +67,33 @@ test('house games: 3 bot lobbies when nothing’s open, gone once nobody’s loo
     await sleep(1300);
     for (const code of old) assert.equal((await guest('join', { name: 'Ana', code })).status, 404, code);
 
-    // fresh ones; Ana joins one, and it starts by itself with her as host
+    // fresh ones; Ana joins one and is its host straight away (Vaibhav, 2026-12-04: no starting by itself)
     list = (await guest('publicRooms', {})).rooms;
     const pick = list[0];
     const j = await guest('join', { name: 'Ana', code: pick.code, via: 'public' });
     const bye = stayConnected(server.base, pick.code, j.token);
-    await sleep(250);
     let s = await state(pick.code, j.token);
-    assert.equal(s.phase, 'lobby');
-    assert.equal(s.auto, true);
-    assert.ok(s.startsIn > 0 && s.startsIn <= 500, String(s.startsIn));
-    assert.equal(s.hostId, null);
-    await sleep(700);
-    s = await state(pick.code, j.token);
-    assert.equal(s.phase, 'game');
-    assert.equal(s.auto, false);
-    assert.equal(s.hostId, s.me);
-    // the others go when nobody's looking; the one being played stays
+    assert.deepEqual([s.phase, s.auto, s.hostId], ['lobby', false, s.me]);
+    assert.equal(s.startsIn, undefined);
+    await sleep(600);
+    assert.equal((await state(pick.code, j.token)).phase, 'lobby', 'waits for her');
+    // a second person is just a player
+    const k = await guest('join', { name: 'Kim', code: pick.code });
+    assert.equal((await state(pick.code, k.token)).hostId, s.me);
+    assert.equal((await guest('start', { code: pick.code, token: k.token })).status, 400, 'only the host starts it');
+    assert.equal((await guest('start', { code: pick.code, token: j.token })).status, 200);
+    assert.equal((await state(pick.code, j.token)).phase, 'game');
+    // spectating another house game makes Ben its host too, and he can start it to watch the bots play
+    const other = list[1];
+    const w = await guest('join', { name: 'Ben', code: other.code, watch: true });
+    const bye3 = stayConnected(server.base, other.code, w.token);
+    s = await state(other.code, w.token);
+    assert.deepEqual([s.phase, s.auto, s.hostId, s.watchers.some((x) => x.id === s.me)], ['lobby', false, s.me, true]);
+    assert.equal((await guest('start', { code: other.code, token: w.token })).status, 200);
+    assert.equal((await state(other.code, w.token)).phase, 'game');
+    // the others go when nobody's looking; the ones being played stay
     await sleep(1300);
-    for (const r of list.slice(1)) assert.equal((await guest('join', { name: 'Ben', code: r.code })).status, 404);
+    for (const r of list.slice(2)) assert.equal((await guest('join', { name: 'Cal', code: r.code })).status, 404);
     assert.equal((await state(pick.code, j.token)).phase, 'game');
 
     // a person's open public lobby: listed first, with house games still there to join (made fresh: none was waiting)
@@ -99,6 +107,6 @@ test('house games: 3 bot lobbies when nothing’s open, gone once nobody’s loo
     const lobbies = list.filter((r) => r.phase === 'lobby');
     assert.deepEqual([lobbies[0].code, lobbies[0].house], [pub.code, false]);
     assert.ok(lobbies.length >= 3 && lobbies.slice(1).every((r) => r.house), JSON.stringify(lobbies));
-    bye(); bye2();
+    bye(); bye2(); bye3();
   } finally { server.stop(); fake.stop(); }
 });

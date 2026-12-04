@@ -35,7 +35,6 @@ const AWAY_PASS = 8000;          // an offline flipper loses the turn after this
 const FILL_MS = Number(process.env.FILL_MS) || 20000;        // a public lobby alone this long gets 2 bots…
 const FILL_JITTER = FILL_MS / 2;                             // …each at a random time after that
 const HOUSE_GRACE = Number(process.env.HOUSE_GRACE_MS) || 12000; // house games go once nobody's looked at the home screen for this long
-const HOUSE_START_MS = Number(process.env.HOUSE_START_MS) || 5000; // a house game starts this long after a person joins
 const HOUSE_RANGE = [800, 1600];   // the house games' bot ratings, spread evenly across this (±100 at random)
 const HOUSE_GAMES = [2, 4];        // how many house games at a time, at random (Vaibhav: so it doesn't look so obviously bots)
 const HOUSE_BOTS = [2, 5];         // bots in each, at random
@@ -205,7 +204,6 @@ function snapshot(room, forWatchers = false) {
     hostId: room.hostId,
     public: !!room.public,
     auto: !!room.auto,
-    startsIn: room.startAt ? Math.max(0, room.startAt - Date.now()) : null,
     phase: room.phase,
     settings: room.settings,
     players: room.players.map((p) => ({ id: p.id, name: p.name, words: p.words, left: !!p.left, bot: !!p.bot, acct: !!p.acct, strength: p.bot && !p.acct ? p.strength || 'normal' : undefined, online: !!p.bot || on.has(p.id) })),
@@ -475,6 +473,14 @@ function removePerson(room, me, watching, kicked = false) {
   dropLinger(room.code, me.id);
 }
 
+// the first person into a house game (playing or watching) becomes its host, with the lobby's usual controls
+// (Vaibhav, 2026-12-04; it used to start by itself 5 s after someone joined)
+function claimHouse(room, person) {
+  if (!room.auto || room.phase !== 'lobby') return;
+  room.auto = false;
+  room.hostId = person.id;
+}
+
 // ───────────────────────── actions: body → result. Each one ends with changed(room).
 const ACTIONS = {
   create(b, ctx) {
@@ -519,12 +525,14 @@ const ACTIONS = {
     if (b.watch || room.phase !== 'lobby' || active(room).length >= MAX_PLAYERS) {
       const w = { id: pidGen(), token: token(), name, next: false, userId: uid || undefined };
       room.watchers.push(w);
+      claimHouse(room, w);
       if (room.phase === 'game' && room.game && !room.game.over) gameEvent(room, 'watcher_join', { userid: w.userId || null });
       changed(room);
       return { code, token: w.token, watching: true };
     }
     const p = { id: pidGen(), token: token(), name, words: [], userId: uid || undefined };
     room.players.push(p);
+    claimHouse(room, p);
     changed(room);
     return { code, token: p.token };
   },
@@ -847,8 +855,8 @@ const ACTIONS = {
 //  1. Filling: a person's public lobby with nobody else in it for FILL_MS gets 2 bots near the host's
 //     rating, at random times after that (room.fill). Once per room; someone joining stops the rest.
 //  2. House games: when someone's on the home screen and no house game is waiting, 2 to 4 public lobbies of
-//     2 to 5 bots each appear (ratings spread across HOUSE_RANGE; room.auto, no host). A person joining starts the game
-//     HOUSE_START_MS later, with the first person as host from then on. Unjoined house games go once nobody
+//     2 to 5 bots each appear (ratings spread across HOUSE_RANGE; room.auto, no host). The first person to join
+//     or watch one becomes its host (claimHouse) and starts it when they like. Unjoined house games go once nobody
 //     has looked at the home screen for HOUSE_GRACE (its list is checked every 4 s).
 let homeSeen = Date.now(); // the last time anyone's home screen asked for the open games
 // the home screen's Debuts card (Vaibhav, 2026-12-03): the last 5 words played for the first time, and how
@@ -893,15 +901,7 @@ function houseGames() {
 // once a clock tick, for rooms in the lobby
 function lobbyTick(room, now) {
   if (room.auto) {
-    const ppl = humans(room);
-    if (!ppl.length && !room.watchers.length && now - homeSeen > HOUSE_GRACE) { rooms.delete(room.code); persist(); return; }
-    if (!ppl.length) { if (room.startAt) { room.startAt = null; changed(room); } return; }
-    if (!room.startAt) { room.startAt = now + HOUSE_START_MS; changed(room); return; }
-    if (now >= room.startAt) {
-      room.auto = false; room.startAt = null; room.hostId = ppl[0].id;
-      try { startGame(room); } catch (e) { console.error('house game failed to start', e.message); }
-      changed(room);
-    }
+    if (!humans(room).length && !room.watchers.length && now - homeSeen > HOUSE_GRACE) { rooms.delete(room.code); persist(); }
     return;
   }
   // filling a person's public lobby

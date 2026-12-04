@@ -221,10 +221,28 @@ function App() {
   const restart =() => { if (room.game.over || confirm('Start a new game for everyone? This one ends now.')) act('restart').catch((e) => alert(e.message)); };
   const backToLobby = () => { if (room.game.over || confirm('End this game for everyone and go back to the lobby?')) act('lobby').catch(() => {}); };
   const leaveGame = () => { if (watching || room.game.over || confirm('Leave this game? Your words stay on the table.')) leave(); };
+  // the logo goes home from anywhere (Vaibhav, 2026-12-03): out of a past game, settings or an invite link
+  // straight away; out of a lobby or a game the way Leave does (asking first if others are there or it's mid-game)
+  const logoHome = () => {
+    setHowTo(false);
+    if (past && !code) return closePast();
+    if (!code) {
+      setCreating(false);
+      if (codeFromPath()) { setJoinCode(''); history.replaceState(null, '', '/'); }
+      return;
+    }
+    if (!inRoom) return goHome();
+    setEditing(false);
+    if (room.phase === 'lobby') {
+      if (room.players.filter((p) => !p.bot && p.id !== room.me).length && !confirm('Leave this game and go home?')) return;
+      return leave();
+    }
+    leaveGame();
+  };
 
   return html`<div class=${"page" + (inGame || pastView ? " in-game" : "") + (!code && !creating && !past ? " at-home" : "")}><div class="wrap">
     <header>
-      <h1 class="logo" aria-label="Sahanagrams" onClick=${() => { if (!code) { setCreating(false); } }}>
+      <h1 class="logo" aria-label="Sahanagrams" title="Home" role="link" tabindex="0" onClick=${logoHome} onKeyDown=${(e) => { if (e.key === 'Enter') logoHome(); }}>
         ${'SAHANAGRAMS'.split('').map((c, i) => html`<span aria-hidden="true" style=${`transform:rotate(${ROT[i]}deg)`}>${c}</span>`)}
       </h1>
       ${pastView && html`<div class="head-right">
@@ -256,7 +274,8 @@ function Home(props) {
   if (!account) return null; // a moment, while we find out who's here
   if (account.pending) return html`<${PickUsername} suggest=${props.name} onDone=${props.onAccount} onSignOut=${props.onSignOut} />`;
   if (!account.user && account.google && !guest) return html`<${SignInScreen} ...${props} />`;
-  return html`<${HomeScreen} ...${props} fromLink=${joinCode.length === 4} />`;
+  // only an actual invite link gets the just-this-game view; typing a code and pressing Join goes straight in (Vaibhav, 2026-12-03)
+  return html`<${HomeScreen} ...${props} fromLink=${!!codeFromPath() && joinCode === codeFromPath()} />`;
 }
 
 const GOOGLE_G = html`<svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true">

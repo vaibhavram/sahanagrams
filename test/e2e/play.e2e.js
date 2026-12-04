@@ -22,6 +22,20 @@ test('create, join from the link, flip and claim through the UI', async () => {
     assert.match(code, /^[A-Z]{4}$/);
     assert.deepEqual((await text(host, '.settings-list li')).length, 3); // who can join, bag, auto-flip
 
+    // a code typed on the home screen: no just-this-game screen, Join goes straight to the lobby; the logo goes home
+    const pat = await env.person();
+    await pat.goto(env.base);
+    await pat.type('#name-input', 'Pat');
+    await pat.type('#code-input', code);
+    assert.ok((await text(pat, '.btn.primary')).includes('Start a new game'), 'still the home screen');
+    await pat.click('.join-actions .btn');
+    await pat.waitForSelector('.lobby-code');
+    await waitText(host, 'h3', /Players · 2/);
+    await pat.click('.logo'); // "Leave this game and go home?" (the host is there): the test browser says yes
+    await pat.waitForSelector('#home-h');
+    assert.equal(new URL(pat.url()).pathname, '/');
+    await waitText(host, 'h3', /Players · 1/);
+
     const guest = await env.person();
     await guest.goto(env.base + '/' + code);
     await guest.type('#name-input', 'Sahana');

@@ -890,6 +890,10 @@ function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: 
       const field = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
       if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && (!field || t.id === 'word-input')) {
         e.preventDefault();
+        // mid-word, a space is a slip, not a pause (Vaibhav, 2026-12-04); words never have spaces, so it's dropped.
+        // While paused the word bar is off, so Space still resumes.
+        const box = inputRef.current;
+        if (box && !box.disabled && box.value.trim()) return;
         if (!e.repeat) togglePause.current();
         return;
       }

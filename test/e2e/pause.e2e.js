@@ -23,6 +23,19 @@ test('pause keeps the tiles still; a turned-down word can be accepted, then undo
     await host.keyboard.press(' '); // Space resumes
     await host.waitForSelector('.pool:not(.down)');
     assert.deepEqual(await poolRects(host), before);
+    // a space typed mid-word is dropped, not a pause; with the box empty, Space pauses
+    await guest.waitForFunction(() => !document.querySelector('#word-input').disabled);
+    await guest.focus('#word-input');
+    await guest.keyboard.type('RA IN');
+    await sleep(300);
+    assert.equal(await guest.$('.pool.down'), null, 'not paused');
+    assert.equal(await guest.$eval('#word-input', (i) => i.value), 'RAIN');
+    await guest.$eval('#word-input', (i) => { i.select(); });
+    await guest.keyboard.press('Backspace');
+    await guest.keyboard.press(' ');
+    await host.waitForSelector('.pool.down');
+    await host.keyboard.press(' ');
+    await host.waitForSelector('.pool:not(.down)');
 
     // a made-up word from the middle's letters is turned down, and logged
     const nonWord = findNonWord(await env.state(code, tokens.Sahana));

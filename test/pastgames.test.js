@@ -31,6 +31,11 @@ test('a finished game: in both players’ stats, its end screen at /game/<id>, t
     assert.equal((await ada('claim', { code: a.code, token: a.token, word: move.word })).status, 200);
     assert.equal((await bea('end', { code: a.code, token: b.token })).status, 200);
 
+    // the home screen's Debuts: the word Ada just made (from the middle), and the words played in all
+    const home = await anon('publicRooms', {});
+    assert.deepEqual(home.debuts[0], { word: move.word, at: home.debuts[0].at, from: null });
+    assert.equal(home.wordsPlayed, 1);
+
     // the stats card's data
     me = (await ada('me', {})).user.stats;
     assert.equal(me.overall.games, 1);
@@ -93,4 +98,46 @@ test('end screens are kept 30 days; a game from before names were kept shows Gue
   const sum = store.gameSummary('gold0002');
   assert.deepEqual(sum.seats.map((x) => [x.name, x.bot, x.final_words, x.words_played]), [['Ada', false, null, 4], ['Guest', false, null, 2], ['Bot', true, null, 1]]);
   assert.equal(store.gameSummary('gmissing'), null);
+});
+
+test('debuts: each word’s first standing play by a person, filled once from the play by play, and kept up as words are played and undone', () => {
+  const store = openStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sg-debut-')), 'db.sqlite'));
+  const ev = (ts, gameid, name, word, extra = {}) => store.gameEvent({ ts, gameid, name, word, ...extra });
+  ev(1000, 'g1', 'word_played', 'CAT');                                        // a guest, from the middle
+  ev(1100, 'g1', 'word_played', 'RAIN', { isBot: true });                      // a bot first: doesn't count…
+  ev(1200, 'g2', 'word_played', 'RAIN');                                        // …so this is RAIN's debut
+  ev(1300, 'g2', 'word_played', 'GRAIN', { source: 'steal', sourceWords: ['RAIN'] });
+  ev(1400, 'g2', 'word_played', 'OCEAN');
+  ev(1500, 'g2', 'word_undo', 'OCEAN');                                         // undone: not a debut
+  ev(1600, 'g3', 'word_played', 'CAT');                                         // CAT again: not a debut
+  assert.equal(store.backfillDebuts(), 3);
+  assert.equal(store.backfillDebuts(), 0); // once
+  assert.deepEqual(store.recentDebuts(5), [
+    { word: 'GRAIN', at: 1300, from: ['RAIN'] }, { word: 'RAIN', at: 1200, from: null }, { word: 'CAT', at: 1000, from: null },
+  ]);
+  // new plays: a first is a debut, a repeat isn't
+  assert.equal(store.noteDebut('OCEAN', 2000, 'g4', []), true);
+  assert.equal(store.noteDebut('OCEAN', 2100, 'g5', []), false);
+  assert.equal(store.noteDebut('GRAINS', 2200, 'g4', ['GRAIN']), true);
+  assert.deepEqual(store.recentDebuts(2).map((d) => d.word), ['GRAINS', 'OCEAN']);
+  // undoing a debut hands it to the next play that still stands (here, none in the events: gone)
+  ev(2300, 'g4', 'word_undo', 'GRAINS');
+  store.undoDebut('GRAINS', 'g4');
+  assert.ok(!store.recentDebuts(10).some((d) => d.word === 'GRAINS'));
+  // …or to a later standing play
+  ev(2400, 'g6', 'word_played', 'TOAD');
+  store.noteDebut('TOAD', 2400, 'g6', []);
+  ev(2500, 'g7', 'word_played', 'TOAD');
+  store.noteDebut('TOAD', 2500, 'g7', []);
+  ev(2600, 'g6', 'word_undo', 'TOAD');
+  store.undoDebut('TOAD', 'g6');
+  assert.deepEqual(store.recentDebuts(10).find((d) => d.word === 'TOAD'), { word: 'TOAD', at: 2500, from: null });
+  // undoing a play that wasn't the debut changes nothing
+  store.undoDebut('CAT', 'g3');
+  assert.equal(store.recentDebuts(10).find((d) => d.word === 'CAT').at, 1000);
+  // words played in all: finished games' words
+  store.gameFinished({ gameid: 'gw1', room_code: 'ABCD', started_at: 1, ended_at: 2, end_reason: 'timer', lineup: 'humans', words_played: 12 }, []);
+  store.gameFinished({ gameid: 'gw2', room_code: 'ABCD', started_at: 3, ended_at: 4, end_reason: 'no_words', lineup: 'bots', words_played: 30 }, []);
+  store.gameAbandoned({ gameid: 'gw3', room_code: 'ABCD', started_at: 5, lineup: 'humans', words_played: 99 });
+  assert.equal(store.wordsPlayed(), 42);
 });

@@ -511,6 +511,21 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .sc-ghost { display: flex; flex-direction: column; gap: 14px; opacity: .35; filter: blur(1.5px) grayscale(.3); pointer-events: none; user-select: none; }
 .sc-pitch { margin: 0; font-size: 15px; font-weight: 600; text-align: center; line-height: 1.4; }
 
+/* ── home: Debuts, under Open games (Vaibhav, 2026-12-03) */
+.home-right { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+@media (max-width: 860px) { .home-right { display: contents; } .home .debuts { order: 4; } }
+.debuts { gap: 12px !important; }
+.db-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.debuts h2 { font-size: 24px !important; }
+.db-count { font: 800 12.5px Nunito, sans-serif; padding: 2px 9px; border-radius: 999px; background: var(--bg); color: var(--muted); white-space: nowrap; }
+.db-sub { margin: -6px 0 0; font-size: 13.5px; color: var(--muted); font-weight: 600; }
+.db-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.db { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 6px; border-bottom: 1px dotted var(--line); }
+.db.newest { background: #FFFDF0; border-radius: 10px; }
+.db-w { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.debuts .mini { flex-shrink: 0; max-width: 100%; } .debuts .mini .l { width: 19px; height: 22px; font-size: 12.5px; }
+.db-when { flex: none; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+
 /* ── a past game: the end screen (read-only) with "Game from …" and Back home in the header */
 .past-when { font-size: 14px; font-weight: 700; color: var(--muted); }
 /* …or, once that's gone, the standings kept for good */

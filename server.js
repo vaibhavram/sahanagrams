@@ -362,6 +362,10 @@ function wordEvent(room, name, who, word, stolen) {
     sourceWords: stolen.length ? stolen.map((x) => x.text) : null,
     sourceOwners: stolen.length ? stolen.map((x) => uidOfPid(room, x.pid)) : null,
   });
+  // a person's first-ever play of a word is a debut (bots' plays don't count)
+  if (name === 'word_played' && who && !who.bot && room.game && room.game.id) {
+    try { store.noteDebut(word, Date.now(), room.game.id, stolen.map((x) => x.text)); } catch (e) { console.error('debut failed', e.message); }
+  }
 }
 // the dim_games columns known from the start
 function gameRow(room) {
@@ -672,6 +676,7 @@ const ACTIONS = {
     catch (e) { if (e instanceof R.RuleError) fail(e.message); throw e; }
     (room.game.undone || (room.game.undone = [])).push(entry.wid); // undone words don't count in the game's results
     gameEvent(room, 'word_undo', { userid: me.userId || null, word: entry.word, wordOwner: uidOfPid(room, entry.pid) });
+    try { store.undoDebut(entry.word, room.game.id); } catch (e) { console.error('debut undo failed', e.message); }
     changed(room);
   },
 
@@ -798,7 +803,7 @@ const ACTIONS = {
       });
     }
     list.sort((a, b) => b.open - a.open || a.house - b.house || b.players.length - a.players.length); // people's games before house games
-    return { rooms: list.slice(0, 30) };
+    return { rooms: list.slice(0, 30), ...homeExtras() };
   },
 
   // A past game (Vaibhav, 2026-12-03; anyone with the link): its end screen for 30 days, then what's kept for
@@ -836,6 +841,15 @@ const ACTIONS = {
 //     HOUSE_START_MS later, with the first person as host from then on. Unjoined house games go once nobody
 //     has looked at the home screen for HOUSE_GRACE (its list is checked every 4 s).
 let homeSeen = Date.now(); // the last time anyone's home screen asked for the open games
+// the home screen's Debuts card (Vaibhav, 2026-12-03): the last 5 words played for the first time, and how
+// many words have been played in all. Worked out at most once a second, however many home screens ask.
+let extras = { at: 0 };
+const homeExtras = () => {
+  if (Date.now() - extras.at > 1000) {
+    try { extras = { at: Date.now(), debuts: store.recentDebuts(5), wordsPlayed: store.wordsPlayed() }; } catch (e) { console.error('debuts failed', e.message); }
+  }
+  return { debuts: extras.debuts || [], wordsPlayed: extras.wordsPlayed || 0 };
+};
 const acctsInUse = () => new Set([...rooms.values()].flatMap((r) => r.players.filter((p) => p.acct && !p.left).map((p) => p.userId)));
 // n free bot accounts near a rating: the closest few, picked at random so the same two don't always come
 function pickBots(target, n, used = acctsInUse()) {
@@ -962,6 +976,8 @@ R.applyOverrides(dict, R.loadOverrides(path.join(ROOT, 'data', 'word-overrides.j
 const botRating = (skill, level) => R.botElo(typeof skill === 'number' ? skill : level || 'normal');
 // the rated bot accounts (lib/botaccounts.js): any that don't exist yet are made, each at the skill its
 // starting rating maps to; a bot in a room with a userId and a skill plays as that account
+const debutsFilled = store.backfillDebuts(); // once: every word's first play so far, from the play-by-play events
+if (debutsFilled) console.log('Found', debutsFilled, 'debuts in the play by play');
 const madeBots = store.ensureBots(botSlots().map((b) => ({ ...b, skill: R.skillForElo(b.elo) })), BOT_NAMES, (n) => !usernameProblem(n));
 if (madeBots) console.log('Made', madeBots, 'bot accounts');
 // a new rating formula (ELO_VERSION) replays every game with it

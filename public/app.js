@@ -377,17 +377,19 @@ function PickUsername({ suggest, onDone, onSignOut }) {
 // Public games anyone can join, on the right of the home screen. Checks every few seconds while the tab is open.
 function OpenGames({ signedIn, canSignIn, onSignIn, onPick }) {
   const [list, setList] = useState(null);
+  const [extra, setExtra] = useState(null); // the Debuts card: { debuts, wordsPlayed }, from the same check
   useEffect(() => {
     let t, dead = false;
     const load = () => {
       if (document.hidden) { t = setTimeout(load, 4000); return; }
-      api('publicRooms', {}).then((d) => { if (!dead) setList(d.rooms); }, () => {}).finally(() => { if (!dead) t = setTimeout(load, 4000); });
+      api('publicRooms', {}).then((d) => { if (!dead) { setList(d.rooms); setExtra({ debuts: d.debuts || [], wordsPlayed: d.wordsPlayed || 0 }); } }, () => {})
+        .finally(() => { if (!dead) t = setTimeout(load, 4000); });
     };
     load();
     return () => { dead = true; clearTimeout(t); };
   }, []);
   const brief = (r) => [r.settings.bag === 'half' ? 'Half bag' : 'Full bag', r.settings.autoFlip ? 'Auto-flip ' + r.settings.autoFlip + 's' : 'No auto-flip'].join(' · ');
-  return html`<section class="card open-games" aria-labelledby="open-h">
+  const games = html`<section class="card open-games" aria-labelledby="open-h">
     <h2 id="open-h">Open games</h2>
     ${list === null ? html`<p class="note">Looking for games…</p>`
     : list.length ? html`<ul class="og-list">${list.map((r) => html`<li key=${r.code} class="og">
@@ -409,6 +411,35 @@ function OpenGames({ signedIn, canSignIn, onSignIn, onPick }) {
         <p class="note">${signedIn ? 'Start a game and set it to Public, and it shows up here for anyone to join.'
           : canSignIn ? html`<button type="button" class="linkish" onClick=${onSignIn}>Sign in</button> to start a public game.` : ''}</p>
       </div>`}
+  </section>`;
+  // the right column: open games, then debuts (Vaibhav, 2026-12-03)
+  return html`<div class="home-right">${games}${extra && extra.debuts.length > 0 && html`<${Debuts} list=${extra.debuts} total=${extra.wordsPlayed} />`}</div>`;
+}
+
+// Debuts (Vaibhav, 2026-12-03): the last 5 words anyone (not bots) played for the first time on Sahanagrams,
+// steals as the stolen word(s) → the new word with the added letters yellow, words from the middle all
+// yellow (as in word histories), and how long ago; no names. Top right: how many words have been played.
+const agoText = (t) => {
+  const s = (Date.now() - t) / 1000;
+  return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' hr ago' : dayText(t);
+};
+function addedTiles(word, from) {
+  const left = {};
+  for (const w of from || []) for (const c of w) left[c] = (left[c] || 0) + 1;
+  return html`<span class="mini" aria-label=${word}>${word.split('').map((c) => {
+    const kept = left[c] > 0;
+    if (kept) left[c]--;
+    return html`<span class=${'l' + (kept ? '' : ' mid')}>${c}</span>`;
+  })}</span>`;
+}
+function Debuts({ list, total }) {
+  return html`<section class="card debuts" aria-labelledby="debuts-h">
+    <div class="db-head"><h2 id="debuts-h">Debuts</h2>${total > 0 && html`<span class="db-count">${total.toLocaleString()} word${total === 1 ? '' : 's'} played</span>`}</div>
+    <p class="db-sub">Words played for the first time on Sahanagrams</p>
+    <ol class="db-list">${list.map((d, i) => html`<li key=${d.word} class=${'db' + (i === 0 ? ' newest' : '')}>
+      <div class="db-w">${d.from && html`${d.from.map((f, j) => html`${j ? html`<span class="arr">+</span>` : ''}${tilesOf(f)}`)}<span class="arr" aria-label="became">→</span>`}${addedTiles(d.word, d.from)}</div>
+      <span class="db-when">${agoText(d.at)}</span>
+    </li>`)}</ol>
   </section>`;
 }
 

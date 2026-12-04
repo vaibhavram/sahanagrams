@@ -28,7 +28,7 @@ test('create, join from the link, flip and claim through the UI', async () => {
     await pat.type('#name-input', 'Pat');
     await pat.type('#code-input', code);
     assert.ok((await text(pat, '.btn.primary')).includes('Start a new game'), 'still the home screen');
-    await pat.click('.join-actions .btn');
+    await pat.click('.join-row .btn.primary');
     await pat.waitForSelector('.lobby-code');
     await waitText(host, 'h3', /Players · 2/);
     await pat.click('.logo'); // "Leave this game and go home?" (the host is there): the test browser says yes
@@ -39,15 +39,15 @@ test('create, join from the link, flip and claim through the UI', async () => {
     const guest = await env.person();
     await guest.goto(env.base + '/' + code);
     await guest.type('#name-input', 'Sahana');
-    // the code box is exactly as tall as Join beside it; a smaller Spectate sits under Join
+    // the code box, Join and Spectate on one line, all the same height (Vaibhav, 2026-12-04)
     const box = await guest.evaluate(() => {
       const r = (sel) => document.querySelector(sel).getBoundingClientRect();
-      const [i, j, s] = [r('#code-input'), r('.join-actions .btn'), r('.spectate')];
-      return { inputTop: i.top, inputH: i.height, joinTop: j.top, joinH: j.height, spectateTop: s.top, spectateH: s.height, joinBottom: j.bottom };
+      const [i, j, s] = [r('#code-input'), r('.join-row .btn.primary'), r('.join-row .spectate')];
+      return { tops: [i.top, j.top, s.top], heights: [i.height, j.height, s.height], order: i.right <= j.left && j.right <= s.left };
     });
-    assert.equal(box.inputH, box.joinH, JSON.stringify(box));
-    assert.equal(box.inputTop, box.joinTop, JSON.stringify(box));
-    assert.ok(box.spectateTop >= box.joinBottom && box.spectateH < box.joinH, JSON.stringify(box));
+    assert.equal(new Set(box.tops).size, 1, JSON.stringify(box));
+    assert.equal(new Set(box.heights).size, 1, JSON.stringify(box));
+    assert.ok(box.order, JSON.stringify(box));
     // Enter in the code box joins (the code is already filled in from the link)
     await guest.focus('#code-input');
     await guest.keyboard.press('Enter');

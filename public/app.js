@@ -302,15 +302,15 @@ const GOOGLE_G = html`<svg viewBox="0 0 48 48" width="22" height="22" aria-hidde
 </svg>`;
 
 // the game code box with Join (the main action, and what Enter does) and a smaller Spectate
+// the code, Join and Spectate on one line (Vaibhav, 2026-12-04, for a more compact home card); "Game code" is
+// the box's placeholder, and its label is kept for screen readers
 function JoinForm({ joinCode, setJoinCode, onJoin, onWatch }) {
-  return html`<form onSubmit=${onJoin} class="field">
-    <label for="code-input">Game code</label>
-    <div class="row join-row">
-      <input id="code-input" class="input code" value=${joinCode} onInput=${(e) => setJoinCode(e.target.value)} maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
-      <div class="join-actions">
-        <button type="submit" class="btn primary">Join</button>
-        <button type="button" class="spectate" onClick=${onWatch}>Spectate</button>
-      </div>
+  return html`<form onSubmit=${onJoin} class="join-form">
+    <label for="code-input" class="sr-only">Game code</label>
+    <div class="join-row">
+      <input id="code-input" class="input code" placeholder="Game code" value=${joinCode} onInput=${(e) => setJoinCode(e.target.value)} maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
+      <button type="submit" class="btn primary">Join</button>
+      <button type="button" class="btn spectate" onClick=${onWatch}>Spectate</button>
     </div>
   </form>`;
 }
@@ -338,7 +338,8 @@ function SignInScreen({ name, setName, joinCode, setJoinCode, err, onJoin, onWat
 
 function HomeScreen({ name, setName, joinCode, setJoinCode, err, onCreate, onJoin, onWatch, onHowTo, account, onSignIn, onSignOut, onPick, onOpenGame, fromLink }) {
   const user = account.user;
-  const main = html`<section class="card narrow" aria-labelledby="home-h">
+  // compact (Vaibhav, 2026-12-04): less space, the join form on one line, How to play and Sign out on one footer line
+  const main = html`<section class="card narrow play-card" aria-labelledby="home-h">
     <h2 id="home-h">${user ? 'Hi, ' + user.username : 'Let’s play'}</h2>
     ${!user && html`<div class="field">
         <${NameField} name=${name} setName=${setName} autofocus />
@@ -349,8 +350,7 @@ function HomeScreen({ name, setName, joinCode, setJoinCode, err, onCreate, onJoi
     <${JoinForm} joinCode=${joinCode} setJoinCode=${setJoinCode} onJoin=${onJoin} onWatch=${onWatch} />
     ${fromLink && html`<button type="button" class="btn ghost" style="align-self:center" onClick=${() => { setJoinCode(''); history.replaceState(null, '', '/'); }}>Start my own game instead</button>`}
     ${err && html`<p class="err" role="status">${err}</p>`}
-    <button type="button" class="linkish howto-link" onClick=${onHowTo}>How to play</button>
-    ${user && html`<p class="signed-in">Signed in with Google · <button type="button" class="linkish" onClick=${onSignOut}>Sign out</button></p>`}
+    <p class="play-foot"><button type="button" class="linkish howto-link" onClick=${onHowTo}>How to play</button>${user && html`<span class="signed-in"> · Signed in with Google · <button type="button" class="linkish" onClick=${onSignOut}>Sign out</button></span>`}</p>
   </section>`;
   if (fromLink) return main; // an invite link: just that game
   // the stats card sits under the play card (Vaibhav, 2026-12-03); signed out, it's a sign-in pitch (only where sign in is set up)

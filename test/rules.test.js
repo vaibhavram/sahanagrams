@@ -410,6 +410,19 @@ test('the hand-made changes in data/word-overrides.json are in force', () => {
   R.applyOverrides(d, R.loadOverrides(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'word-overrides.json')));
   for (const w of ['ZEN', 'LOO', 'MIC', 'REDACTING', 'MOSHED', 'TOON']) assert.ok(R.isWord(d, S(), w), w + ' added');
   for (const w of ['QUA', 'NITE', 'MEG', 'WHIT', 'BENTS', 'ROMAN']) assert.ok(!R.isWord(d, S(), w), w + ' removed');
+  // second round (2026-12-04)
+  for (const w of ['ROADIE', 'JUKED', 'JUKING', 'VIBE', 'VIBED', 'VIBING', 'BOT', 'YAY', 'RAMEN', 'DUH', 'CAY']) assert.ok(R.isWord(d, S(), w), w + ' added');
+  for (const w of ['WHEREAT', 'AVO', 'AVOS']) assert.ok(!R.isWord(d, S(), w), w + ' removed');
+  for (const w of ['TIX', 'UKE', 'OLE', 'TWAIN']) assert.equal(R.isWord(d, S(), w), w === 'TWAIN', w + ' left as it was');
+  // steals blocked: by hand (FIRE → AFIRE; JUKED and VIBED aren't in any family), and SEE → SEER stays blocked
+  for (const [from, to, add] of [['FIRE', 'AFIRE', 'A'], ['JUKE', 'JUKED', 'D'], ['VIBE', 'VIBED', 'D'], ['SEE', 'SEER', 'R']]) {
+    const s2 = setup(add, { b: [from] });
+    assert.throws(() => R.resolveClaim(d, S(), s2.g, s2.players, to), (e) => !!e.form, from + ' → ' + to + ' blocked');
+  }
+  { // RADIO → ROADIE is a real steal
+    const s3 = setup('E', { b: ['RADIO'] });
+    assert.ok(R.resolveClaim(d, S(), s3.g, s3.players, 'ROADIE'));
+  }
   // STORY → STOREY and FILET → FILLET were undone in play; they're alternate spellings, blocked without an override
   const st = setup('E', { b: ['STORY'] });
   assert.throws(() => R.resolveClaim(d, S(), st.g, st.players, 'STOREY'), /another form of STORY/);

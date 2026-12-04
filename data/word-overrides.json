@@ -1,6 +1,8 @@
 {
-  "add": ["ZEN", "LOO", "LOOS", "MIC", "MICS", "POW", "REDACT", "REDACTS", "REDACTED", "REDACTING", "MOSH", "MOSHES", "MOSHED", "MOSHING", "TOON", "TOONS"],
-  "remove": ["QUA", "NITE", "NITES", "MEG", "MEGS", "WHIT", "WHITS", "BENTS", "ROMAN", "ROMANS"],
+  "add": ["ZEN", "LOO", "LOOS", "MIC", "MICS", "POW", "REDACT", "REDACTS", "REDACTED", "REDACTING", "MOSH", "MOSHES", "MOSHED", "MOSHING", "TOON", "TOONS",
+          "ROADIE", "ROADIES", "JUKE", "JUKES", "JUKED", "JUKING", "VIBE", "VIBES", "VIBED", "VIBING", "BOT", "BOTS", "YAY", "RAMEN", "DUH", "CAY", "CAYS"],
+  "remove": ["QUA", "NITE", "NITES", "MEG", "MEGS", "WHIT", "WHITS", "BENTS", "ROMAN", "ROMANS",
+             "WHEREAT", "AVO", "AVOS"],
   "allowSteals": [],
-  "blockSteals": []
+  "blockSteals": ["FIRE>AFIRE", "JUKE>JUKED", "VIBE>VIBED"]
 }

@@ -88,7 +88,7 @@ test('house games: 3 bot lobbies when nothing’s open, gone once nobody’s loo
     for (const r of list.slice(1)) assert.equal((await guest('join', { name: 'Ben', code: r.code })).status, 404);
     assert.equal((await state(pick.code, j.token)).phase, 'game');
 
-    // a person's open public lobby: no house games
+    // a person's open public lobby: listed first, with house games still there to join (made fresh: none was waiting)
     const c = await signIn(server.base, fake, 'g-Mira');
     const mira = api(server.base, c);
     await mira('username', { username: 'Mira' });
@@ -96,7 +96,9 @@ test('house games: 3 bot lobbies when nothing’s open, gone once nobody’s loo
     const bye2 = stayConnected(server.base, pub.code, pub.token);
     await sleep(200);
     list = (await guest('publicRooms', {})).rooms;
-    assert.deepEqual(list.filter((r) => r.phase === 'lobby').map((r) => [r.code, r.house]), [[pub.code, false]]);
+    const lobbies = list.filter((r) => r.phase === 'lobby');
+    assert.deepEqual([lobbies[0].code, lobbies[0].house], [pub.code, false]);
+    assert.ok(lobbies.length >= 3 && lobbies.slice(1).every((r) => r.house), JSON.stringify(lobbies));
     bye(); bye2();
   } finally { server.stop(); fake.stop(); }
 });

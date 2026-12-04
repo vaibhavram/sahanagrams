@@ -14,6 +14,7 @@ const MAX_SEATS = 6; // matches MAX_PLAYERS on the server
 const ROT = [-4, 3, -2, 4, -3, 2, -4, 3, -2, 4, -3];
 const score = (p) => p.words.reduce((a, w) => a + w.text.length - 2, 0);
 const codeFromPath = () => { const m = location.pathname.match(/^\/([A-Za-z]{4})\/?$/); return m ? m[1].toUpperCase() : ''; };
+const pastFromPath = () => { const m = location.pathname.match(/^\/game\/(g[a-z0-9]{6,24})\/?$/); return m ? m[1] : ''; }; // a past game: /game/<gameid>
 
 async function api(action, body) {
   let r;
@@ -103,6 +104,26 @@ function App() {
   const setGuest = (on) => { setGuestState(on); ls.set('sg:guest', on ? '1' : null); };
   const loadAccount = () => { api('me', {}).then(setAccount, () => setAccount({ google: false, user: null, pending: false })); };
 
+  // a past game (Vaibhav, 2026-12-03): /game/<gameid>, opened from the stats card's recent games; anyone with
+  // the link. Its end screen for 30 days (read-only), then the standings that are kept for good.
+  const [past, setPast] = useState(pastFromPath);
+  const [pastData, setPastData] = useState(null); // { archived } | { summary } | { error }
+  useEffect(() => {
+    setPastData(null);
+    if (!past) return;
+    let dead = false;
+    api('pastGame', { gameid: past }).then((d) => {
+      if (d.archived) { // shown like the end screen it was: nobody greyed out as offline, no clocks
+        d.archived.game.layout = []; d.archived.game.endsAt = null;
+        for (const p of d.archived.players) p.online = true;
+      }
+      if (!dead) setPastData(d);
+    }, (e) => { if (!dead) setPastData({ error: e.message }); });
+    return () => { dead = true; };
+  }, [past]);
+  const openPast = (id) => { history.pushState(null, '', '/game/' + id); setPast(id); scrollTo(0, 0); };
+  const closePast = () => { history.pushState(null, '', '/'); setPast(''); };
+
   const goHome = (err = '') => {
     if (code) ls.set(tokKey(code), null);
     setCode(''); setEditing(false); setCreating(false); setHomeErr(err);
@@ -111,7 +132,7 @@ function App() {
   const [room, online, updating] = useRoom(code, token, (msg) => { setJoinCode(code); goHome(msg); });
 
   useEffect(() => {
-    const onPop = () => { const c = codeFromPath(); setJoinCode(c); setCode(c && ls.get(tokKey(c)) ? c : ''); };
+    const onPop = () => { const c = codeFromPath(); setJoinCode(c); setCode(c && ls.get(tokKey(c)) ? c : ''); setPast(pastFromPath()); };
     addEventListener('popstate', onPop);
     return () => removeEventListener('popstate', onPop);
   }, []);
@@ -157,12 +178,19 @@ function App() {
 
   let body;
   const inRoom = code && room && room.code === code;
-  if (creating) {
+  const pastView = !code && past && pastData && pastData.archived; // a past game's end screen
+  if (past && !code) {
+    body = !pastData ? html`<p class="waiting" style="text-align:center">Loading…</p>`
+      : pastData.archived ? html`<${Game} room=${pastData.archived} act=${() => Promise.reject(new Error('This game is over.'))} watching=${true} isHost=${false} readOnly />`
+      : pastData.summary ? html`<${PastSummary} s=${pastData.summary} onHome=${closePast} />`
+      : html`<section class="card narrow"><h2>Game not found</h2><p>${pastData.error}</p><button type="button" class="btn primary" onClick=${closePast}>Back home</button></section>`;
+  } else if (creating) {
     body = html`<${Settings} s=${draft} set=${setDraft} label="Create game" signedIn=${!!user} onBack=${() => setCreating(false)} onSave=${confirmCreate} />`;
   } else if (!code) {
     body = html`<${Home} name=${name} setName=${saveName} joinCode=${joinCode} setJoinCode=${(v) => { setJoinCode(v.toUpperCase()); setHomeErr(''); }}
       err=${homeErr} onCreate=${startCreate} onJoin=${join} onWatch=${() => join(null, true)} onHowTo=${() => setHowTo(true)}
-      account=${account} guest=${guest} onGuest=${() => { setGuest(true); setHomeErr(''); }} onSignIn=${signIn} onSignOut=${signOut} onAccount=${loadAccount} onPick=${(c, watch) => join(null, watch, c)} />`;
+      account=${account} guest=${guest} onGuest=${() => { setGuest(true); setHomeErr(''); }} onSignIn=${signIn} onSignOut=${signOut} onAccount=${loadAccount} onPick=${(c, watch) => join(null, watch, c)}
+      onOpenGame=${openPast} />`;
   } else if (!inRoom) {
     body = html`<p class="waiting" style="text-align:center">Loading…</p>`;
   } else if (editing && room.phase === 'lobby') {
@@ -194,11 +222,15 @@ function App() {
   const backToLobby = () => { if (room.game.over || confirm('End this game for everyone and go back to the lobby?')) act('lobby').catch(() => {}); };
   const leaveGame = () => { if (watching || room.game.over || confirm('Leave this game? Your words stay on the table.')) leave(); };
 
-  return html`<div class=${"page" + (inGame ? " in-game" : "") + (!code && !creating ? " at-home" : "")}><div class="wrap">
+  return html`<div class=${"page" + (inGame || pastView ? " in-game" : "") + (!code && !creating && !past ? " at-home" : "")}><div class="wrap">
     <header>
       <h1 class="logo" aria-label="Sahanagrams" onClick=${() => { if (!code) { setCreating(false); } }}>
         ${'SAHANAGRAMS'.split('').map((c, i) => html`<span aria-hidden="true" style=${`transform:rotate(${ROT[i]}deg)`}>${c}</span>`)}
       </h1>
+      ${pastView && html`<div class="head-right">
+        <span class="past-when">Game from ${whenText(pastData.archived.endedAt)}</span>
+        <button type="button" class="btn sm" onClick=${closePast}>Back home</button>
+      </div>`}
       ${inGame && html`<div class="head-right">
         <button type="button" class="btn sm icon help" aria-label="How to play" title="How to play" onClick=${() => setHowTo(true)}>?</button>
         ${room.watchers.length > 0 && html`<${WatchCount} room=${room} act=${act} isHost=${isHost} />`}
@@ -212,7 +244,7 @@ function App() {
       </div>`}
     </header>
     ${body}
-  </div>${!inGame && html`<footer class="site-foot"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>`}${howTo && html`<${HowTo} live=${inGame && !room.game.over && !watching} onClose=${() => setHowTo(false)} />`}${code && (!online || updating) && html`<div class=${'offline' + (updating ? ' updating' : '')} role="status">${updating ? 'Sahanagrams is updating. Your game picks up again in a few seconds.' : 'Reconnecting…'}</div>`}</div>`;
+  </div>${!inGame && !pastView && html`<footer class="site-foot"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>`}${howTo && html`<${HowTo} live=${inGame && !room.game.over && !watching} onClose=${() => setHowTo(false)} />`}${code && (!online || updating) && html`<div class=${'offline' + (updating ? ' updating' : '')} role="status">${updating ? 'Sahanagrams is updating. Your game picks up again in a few seconds.' : 'Reconnecting…'}</div>`}</div>`;
 }
 
 // ───────────────────────── home
@@ -269,7 +301,7 @@ function SignInScreen({ name, setName, joinCode, setJoinCode, err, onJoin, onWat
   </section>`;
 }
 
-function HomeScreen({ name, setName, joinCode, setJoinCode, err, onCreate, onJoin, onWatch, onHowTo, account, onSignIn, onSignOut, onPick, fromLink }) {
+function HomeScreen({ name, setName, joinCode, setJoinCode, err, onCreate, onJoin, onWatch, onHowTo, account, onSignIn, onSignOut, onPick, onOpenGame, fromLink }) {
   const user = account.user;
   const main = html`<section class="card narrow" aria-labelledby="home-h">
     <h2 id="home-h">${user ? 'Hi, ' + user.username : 'Let’s play'}</h2>
@@ -286,7 +318,9 @@ function HomeScreen({ name, setName, joinCode, setJoinCode, err, onCreate, onJoi
     ${user && html`<p class="signed-in">Signed in with Google · <button type="button" class="linkish" onClick=${onSignOut}>Sign out</button></p>`}
   </section>`;
   if (fromLink) return main; // an invite link: just that game
-  return html`<div class="home">${main}<${OpenGames} signedIn=${!!user} canSignIn=${account.google} onSignIn=${onSignIn} onPick=${onPick} /></div>`;
+  // the stats card sits under the play card (Vaibhav, 2026-12-03); signed out, it's a sign-in pitch (only where sign in is set up)
+  const stats = (user || account.google) && html`<${StatsCard} user=${user} onSignIn=${onSignIn} onOpen=${onOpenGame} />`;
+  return html`<div class="home"><div class="home-left">${main}${stats}</div><${OpenGames} signedIn=${!!user} canSignIn=${account.google} onSignIn=${onSignIn} onPick=${onPick} /></div>`;
 }
 
 // first sign in: the username is the only name other players ever see
@@ -345,6 +379,108 @@ function OpenGames({ signedIn, canSignIn, onSignIn, onPick }) {
         <p class="note">${signedIn ? 'Start a game and set it to Public, and it shows up here for anyone to join.'
           : canSignIn ? html`<button type="button" class="linkish" onClick=${onSignIn}>Sign in</button> to start a public game.` : ''}</p>
       </div>`}
+  </section>`;
+}
+
+// ───────────────────────── stats card and past games (Vaibhav, 2026-12-03)
+const DAY = 86400e3;
+const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+// Today / Yesterday / Dec 1
+const dayText = (t) => { const d = Math.round((startOfDay(Date.now()) - startOfDay(t)) / DAY); return d === 0 ? 'Today' : d === 1 ? 'Yesterday' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+const whenText = (t) => (t ? dayText(t) + ', ' + new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : 'a while ago');
+const ordinal = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+const Delta = ({ d }) => (d == null ? html`<span class="delta none">unrated</span>`
+  : html`<span class=${'delta ' + (d >= 0 ? 'up' : 'down')} aria-label=${(d >= 0 ? 'up ' : 'down ') + Math.abs(d)}>${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}</span>`);
+// a rating chart: the line, a dashed line at 1200 (where everyone starts), the latest point in yellow
+function Spark({ vals, w = 200, h = 54 }) {
+  if (!vals || vals.length < 2) {
+    return html`<svg class="spark" width=${w} height=${h} viewBox=${`0 0 ${w} ${h}`} aria-hidden="true"><line x1="0" x2=${w} y1=${h / 2} y2=${h / 2} class="base" /><circle cx="5" cy=${h / 2} r="4" class="now" /></svg>`;
+  }
+  const lo = Math.min(...vals, 1200) - 20, hi = Math.max(...vals, 1200) + 20;
+  const x = (i) => (i / (vals.length - 1)) * (w - 10) + 5, y = (v) => h - 5 - ((v - lo) / (hi - lo)) * (h - 10);
+  const d = vals.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  return html`<svg class="spark" width=${w} height=${h} viewBox=${`0 0 ${w} ${h}`} role="img" aria-label=${'Rating over your last ' + (vals.length - 1) + ' rated games'}>
+    <line x1="0" x2=${w} y1=${y(1200)} y2=${y(1200)} class="base" />
+    <path d=${`${d} L${x(vals.length - 1).toFixed(1)},${h} L${x(0).toFixed(1)},${h} Z`} class="area" />
+    <path d=${d} class="line" />
+    ${vals.slice(0, -1).map((v, i) => html`<circle cx=${x(i)} cy=${y(v)} r="2.4" class="dot" />`)}
+    <circle cx=${x(vals.length - 1)} cy=${y(vals.at(-1))} r="4" class="now" />
+  </svg>`;
+}
+const statBar = (games, wins, place, best) => html`<div class="sc-bar">${[[games, 'games'], [wins, 'wins'], [place, 'avg place'], [best, 'best score']].map(([n, l]) => html`<div><b>${n}</b><span>${l}</span></div>`)}</div>`;
+
+// Under the play card on the home screen: rating and its chart, games / wins / avg place / best score, the last
+// 5 games (tap one for its results), longest word and best steal. A new account: 1200 and "No games yet".
+// Signed out: a faded example and Sign in with Google.
+function StatsCard({ user, onSignIn, onOpen }) {
+  if (!user) {
+    return html`<section class="card stats-card" aria-labelledby="stats-h">
+      <h2 id="stats-h">Your stats</h2>
+      <div class="sc-ghost" aria-hidden="true">
+        <div class="sc-rating"><div><div class="sc-r">1347</div><div class="sc-rl">Rating <${Delta} d=${24} /></div></div><${Spark} vals=${[1200, 1236, 1221, 1270, 1262, 1301, 1323, 1347]} /></div>
+        ${statBar(14, 8, '1.6', 47)}
+      </div>
+      <p class="sc-pitch">Sign in to get a rating and keep your stats: games, wins, your best words and steals.</p>
+      <button type="button" class="btn google" onClick=${onSignIn}>${GOOGLE_G}<span>Sign in with Google</span></button>
+    </section>`;
+  }
+  const st = user.stats || {};
+  const o = st.overall || { games: 0 };
+  const hist = st.rating_history || [];
+  const last = hist.length > 1 ? hist.at(-1) - hist.at(-2) : null;
+  if (!o.games) {
+    return html`<section class="card stats-card" aria-labelledby="stats-h">
+      <h2 id="stats-h">Your stats</h2>
+      <div class="sc-rating"><div><div class="sc-r">1200</div><div class="sc-rl">Rating <span class="delta none">starting</span></div></div><${Spark} vals=${[]} /></div>
+      ${statBar(0, 0, '–', '–')}
+      <div class="sc-empty"><p class="t">No games yet</p><p>Play your first game and it shows up here, with how it moves your rating. Everyone starts at 1200.</p></div>
+    </section>`;
+  }
+  const steal = st.best_steal;
+  return html`<section class="card stats-card" aria-labelledby="stats-h">
+    <h2 id="stats-h">Your stats</h2>
+    <div class="sc-rating"><div><div class="sc-r">${st.rating ?? 1200}</div><div class="sc-rl">Rating ${last != null ? html`<${Delta} d=${last} />` : html`<span class="delta none">starting</span>`}</div></div><${Spark} vals=${hist} /></div>
+    ${statBar(o.games, o.wins, (o.total_place / o.games).toFixed(1), o.best_score)}
+    ${(st.recent || []).length > 0 && html`<div class="sc-recent"><h3>Recent games</h3>
+      ${st.recent.map((g) => html`<button type="button" class="sc-game" onClick=${() => onOpen(g.gameid)} aria-label=${`${ordinal(g.place)} of ${g.players}, ${g.score} points, ${dayText(g.ended_at)}. See the results`}>
+        <span class=${'sc-place' + (g.place === 1 ? ' first' : '')}>${ordinal(g.place)}</span>
+        <span class="sc-what"><b>${g.score} pts</b> · ${g.players} players</span>
+        <span class="sc-when">${dayText(g.ended_at)}</span>
+        <${Delta} d=${g.rating_change} />
+      </button>`)}</div>`}
+    ${(st.longest_word || steal) && html`<div class="sc-bests">
+      ${st.longest_word && html`<div><span class="sc-label">Longest word</span>${tilesOf(st.longest_word)}</div>`}
+      ${steal && html`<div><span class="sc-label">Best steal <b>+${steal.swing}</b></span><span class="sc-steal">${steal.from.map((f, i) => html`${i ? html`<span class="arr">+</span>` : ''}${tilesOf(f)}`)}<span class="arr">→</span>${tilesOf(steal.word)}</span></div>`}
+    </div>`}
+  </section>`;
+}
+
+// A past game whose full end screen is gone (kept 30 days): the standings kept for good, laid out like the end screen.
+const ENDED = { timer: 'Ended by the timer', manual: 'Ended early', no_words: 'No words left' };
+function PastSummary({ s, onHome }) {
+  const mine = s.seats.find((x) => x.me);
+  const byPlace = [...s.seats].sort((a, b) => a.place - b.place || a.seat - b.seat);
+  const swing = s.seats.filter((x) => x.best_steal).sort((a, b) => b.best_steal.swing - a.best_steal.swing || a.seat - b.seat)[0];
+  const longest = s.longest_word && s.seats.find((x) => x.longest_word === s.longest_word);
+  const mins = s.started_at ? Math.max(1, Math.round((s.ended_at - s.started_at) / 60000)) : null;
+  const stealTiles = (b) => html`<span class="sc-steal">${b.from.map((f, i) => html`${i ? html`<span class="arr">+</span>` : ''}${tilesOf(f)}`)}<span class="arr">→</span>${tilesOf(b.word)}</span>`;
+  return html`<section class="card past-summary" aria-labelledby="past-h">
+    <div class="ps-head"><div><h2 id="past-h">Game results</h2>
+      <p class="ps-sub">${[whenText(s.ended_at), mins && mins + ' min', s.num_players + ' players', s.bag === 'half' ? 'Half bag' : 'Full bag', ENDED[s.end_reason]].filter(Boolean).join(' · ')}</p></div>
+      <button type="button" class="btn sm" onClick=${onHome}>Back home</button></div>
+    ${mine && html`<div class="ps-you"><span class=${'sc-place' + (mine.place === 1 ? ' first' : '')}>${ordinal(mine.place)}</span><span class="t"><b>${mine.score} pts</b>${mine.rating_change != null ? ' · your rating moved' : ''}</span><${Delta} d=${mine.rating_change} /></div>`}
+    <ol class="ps-list">${byPlace.map((x) => html`<li class=${x.me ? 'me' : ''}>
+      <div class="ps-top"><span class=${'sc-place' + (x.place === 1 ? ' first' : '')}>${ordinal(x.place)}</span>
+        <span class="ps-name">${x.name}${x.bot && BOT_ICON}${x.me && html`<span class="ps-you-tag">you</span>`}${x.left_early && html`<span class="badge dim">Left</span>`}</span>
+        <span class="ps-pts">${x.score}</span>${x.rating_change != null ? html`<${Delta} d=${x.rating_change} />` : html`<span class="ps-nod"></span>`}</div>
+      ${x.final_words ? x.final_words.length > 0 && html`<div class="ps-words">${x.final_words.map((w) => tilesOf(w))}</div>`
+        : html`<p class="ps-count">${x.words_played} word${x.words_played === 1 ? '' : 's'} made</p>`}
+    </li>`)}</ol>
+    ${(longest || swing || (mine && mine.best_steal)) && html`<h3 class="modal-sub">Highlights</h3><div class="ps-hl">
+      ${longest && html`<div><span class="sc-label">Longest word</span><span class="ps-hv">${tilesOf(s.longest_word)}<span class="who">${longest.name}</span></span></div>`}
+      ${swing && html`<div><span class="sc-label">Biggest swing <b>+${swing.best_steal.swing}</b></span><span class="ps-hv">${stealTiles(swing.best_steal)}<span class="who">${swing.name}</span></span></div>`}
+      ${mine && mine.best_steal && mine !== swing && html`<div><span class="sc-label">Your best steal <b>+${mine.best_steal.swing}</b></span><span class="ps-hv">${stealTiles(mine.best_steal)}</span></div>`}
+    </div>`}
   </section>`;
 }
 
@@ -656,7 +792,7 @@ function useFlipDing(g) {
   }, [g.lastFlip]);
 }
 
-function Game({ room, act, watching, isHost }) {
+function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: a past game (no reacting)
   const g = room.game;
   const s = room.settings;
   const [input, setInput] = useState('');
@@ -842,7 +978,7 @@ function Game({ room, act, watching, isHost }) {
 
   return html`<div class="game">
     ${history && canHistory && html`<${WordHistory} origins=${g.origins || {}} wid=${history} word=${(room.players.flatMap((p) => p.words).find((w) => w.id === history) || {}).text} me=${room.me} onClose=${() => setHistory(null)}
-      reacts=${reacts} nameOf=${nameOf} onReact=${react} />`}
+      reacts=${reacts} nameOf=${nameOf} onReact=${readOnly ? null : react} readOnly=${readOnly} />`}
     <main class=${'left' + (g.over ? ' done' : '')}>
       ${g.over && html`<${Results} room=${room} onAgain=${isHost ? () => act('restart').catch(() => {}) : null} />`}
       ${paused && html`<div class="over" role="status"><b>Paused</b>
@@ -890,7 +1026,7 @@ function Game({ room, act, watching, isHost }) {
           ${e.accepted && !e.undone && html`<span class="note">accepted${e.accepted.name ? ' by ' + e.accepted.name : ''}</span>`}
           ${paused && !watching && e.undo && html`<button type="button" class="undo" onClick=${() => undo(e)}>Undo</button>`}
           ${paused && !watching && e.accept && html`<button type="button" class="undo accept" onClick=${() => accept(e)}>Accept</button>`}
-          ${e.t === 'claim' && e.wid && html`<${ReactBar} rx=${reacts[e.wid]} me=${room.me} nameOf=${nameOf} word=${e.word} onReact=${(k) => react(e.wid, k)} />`}
+          ${e.t === 'claim' && e.wid && html`<${ReactBar} rx=${reacts[e.wid]} me=${room.me} nameOf=${nameOf} word=${e.word} onReact=${(k) => react(e.wid, k)} readOnly=${readOnly} />`}
         </li>`)}</ol>
       </section>
     </main>
@@ -921,8 +1057,8 @@ function Game({ room, act, watching, isHost }) {
                     onClick=${() => { if (pressedLong()) return; if (canHistory) setHistory(w.id); }}>
                     <span>${w.text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>
                   </button>
-                  <button type="button" class="react-add" aria-label=${'React to ' + w.text} aria-expanded=${picker === w.id ? 'true' : 'false'} title="React"
-                    onClick=${() => setPicker(picker === w.id ? null : w.id)}>+</button>
+                  ${!readOnly && html`<button type="button" class="react-add" aria-label=${'React to ' + w.text} aria-expanded=${picker === w.id ? 'true' : 'false'} title="React"
+                    onClick=${() => setPicker(picker === w.id ? null : w.id)}>+</button>`}
                   ${picker === w.id && html`<div class="react-pick" role="group" aria-label=${'Reactions for ' + w.text}>
                     ${REACT_EMOJI.map(([k, e, label]) => {
                       const mine = (rx[k] || []).includes(room.me);
@@ -941,9 +1077,12 @@ function Game({ room, act, watching, isHost }) {
 
 // A word's reactions on a play-by-play line or a word-history step: a pill per emoji (tap to add or take
 // back yours; hover for who) and a + (on hover; always on touch screens) that opens the four inline.
-function ReactBar({ rx = {}, me, nameOf, word, onReact }) {
+function ReactBar({ rx = {}, me, nameOf, word, onReact, readOnly = false }) {
   const [open, setOpen] = useState(false);
   const shown = REACT_EMOJI.filter(([k]) => rx[k] && rx[k].length);
+  if (readOnly) { // a past game: the reactions, nothing to tap
+    return shown.length ? html`<span class="rx has">${shown.map(([k, e, label]) => html`<span key=${k} class="react-pill" title=${rx[k].map(nameOf).join(', ')} aria-label=${label + ' from ' + rx[k].map(nameOf).join(', ')}>${e}<span>${rx[k].length}</span></span>`)}</span>` : null;
+  }
   const pick = (k) => { setOpen(false); onReact(k); };
   return html`<span class=${'rx' + (shown.length ? ' has' : '') + (open ? ' open' : '')}>
     ${open ? REACT_EMOJI.map(([k, e, label]) => html`<button type="button" key=${k} class=${'rx-pick' + ((rx[k] || []).includes(me) ? ' on' : '')} aria-label=${label} title=${label} onClick=${() => pick(k)}>${e}</button>`)
@@ -1057,7 +1196,7 @@ function Definition({ word }) {
   </div>`;
 }
 
-function WordHistory({ origins, wid, word, me, onClose, reacts = {}, nameOf, onReact }) {
+function WordHistory({ origins, wid, word, me, onClose, reacts = {}, nameOf, onReact, readOnly = false }) {
   const steps = wordSteps(origins, wid);
   const last = steps[steps.length - 1];
   const text = word || (last && last.word) || '';
@@ -1085,7 +1224,7 @@ function WordHistory({ origins, wid, word, me, onClose, reacts = {}, nameOf, onR
       <h3 class="modal-sub">How it was made</h3>
       ${steps.length ? html`<ol class="hist">${steps.map((o, i) => html`<li key=${o.id}>
         <span class="n">${i + 1}</span>
-        <div class="step"><p>${line(o)}</p><div class="step-row">${stepTiles(o)}${onReact && html`<${ReactBar} rx=${reacts[o.id]} me=${me} nameOf=${nameOf} word=${o.word} onReact=${(k) => onReact(o.id, k)} />`}</div></div>
+        <div class="step"><p>${line(o)}</p><div class="step-row">${stepTiles(o)}${(onReact || readOnly) && html`<${ReactBar} rx=${reacts[o.id]} me=${me} nameOf=${nameOf} word=${o.word} onReact=${(k) => onReact && onReact(o.id, k)} readOnly=${readOnly} />`}</div></div>
       </li>`)}</ol>`
       : html`<p>This word was made before word histories were kept.</p>`}
     </section>

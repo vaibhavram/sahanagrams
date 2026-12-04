@@ -473,6 +473,65 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .og-pr { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
 .og-pr.none { font-weight: 600; font-style: italic; font-size: 12px; }
 .bot-ico { flex: none; color: #B9A46A; margin-left: 3px; }
+
+/* ── home: the stats card under the play card (Vaibhav, 2026-12-03) */
+.home-left { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+@media (max-width: 860px) { .home-left { display: contents; } .home .stats-card { order: 3; } }
+.stats-card { gap: 16px !important; }
+.stats-card h2 { font-size: 24px !important; }
+.sc-rating { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sc-r { font: 700 44px Fredoka, sans-serif; line-height: 1; }
+.sc-rl { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.spark { display: block; overflow: visible; flex: none; max-width: 55%; height: auto; }
+.spark .base { stroke: #D9C68A; stroke-dasharray: 3 3; } .spark .area { fill: var(--soft); opacity: .55; }
+.spark .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.spark .dot { fill: var(--ink); } .spark .now { fill: var(--accent); stroke: var(--ink); stroke-width: 2; }
+.delta { font: 800 12px Nunito, sans-serif; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+.delta.up { background: #DFF3D4; color: #2E6B1F; } .delta.down { background: #F8DCD4; color: #9A3412; }
+.delta.none { background: var(--bg); color: var(--muted); font-weight: 700; }
+.sc-bar { display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px 4px; border-radius: 14px; background: var(--bg); }
+.sc-bar > div { display: flex; flex-direction: column; align-items: center; gap: 1px; } .sc-bar > div + div { border-left: 1.5px solid var(--line); }
+.sc-bar b { font: 700 21px Fredoka, sans-serif; line-height: 1.1; } .sc-bar span { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.sc-recent { display: flex; flex-direction: column; }
+.sc-recent h3 { margin: 0 0 4px !important; font: 800 12.5px Nunito, sans-serif !important; color: var(--muted); }
+.sc-game { display: grid; grid-template-columns: 40px 1fr auto 74px; align-items: center; gap: 8px; padding: 6px 4px; border: 0; border-bottom: 1px dotted var(--line); background: none; font: inherit; font-size: 13.5px; color: var(--ink); text-align: left; cursor: pointer; border-radius: 8px; }
+.sc-game:hover { background: #FFFDF0; } .sc-game .delta { justify-self: end; }
+.sc-place { font: 700 15px Fredoka, sans-serif; text-align: center; border-radius: 8px; padding: 1px 0; background: var(--bg); flex: none; width: 40px; }
+.sc-place.first { background: var(--accent); }
+.sc-when { font-size: 12px; color: var(--muted); font-weight: 700; }
+.sc-bests { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; border-top: 2px solid var(--bg); }
+.sc-bests > div { display: flex; flex-direction: column; gap: 4px; }
+.sc-label { font-size: 12.5px; font-weight: 800; color: var(--muted); white-space: nowrap; } .sc-label b { color: #2E6B1F; }
+.stats-card .mini .l, .past-summary .mini .l { width: 18px; height: 21px; font-size: 12px; }
+/* a word stays on one line unless it's wider than the card; a steal's words move to the next line whole */
+.stats-card .mini, .past-summary .mini { flex-shrink: 0; max-width: 100%; }
+.sc-steal { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; } .arr { font-weight: 800; color: var(--muted); }
+.sc-empty { padding: 16px; border-radius: 14px; border: 2px dashed var(--line); text-align: center; }
+.sc-empty p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.4; } .sc-empty .t { margin-bottom: 4px; font: 700 18px Fredoka, sans-serif; color: var(--ink); }
+.sc-ghost { display: flex; flex-direction: column; gap: 14px; opacity: .35; filter: blur(1.5px) grayscale(.3); pointer-events: none; user-select: none; }
+.sc-pitch { margin: 0; font-size: 15px; font-weight: 600; text-align: center; line-height: 1.4; }
+
+/* ── a past game: the end screen (read-only) with "Game from …" and Back home in the header */
+.past-when { font-size: 14px; font-weight: 700; color: var(--muted); }
+/* …or, once that's gone, the standings kept for good */
+.past-summary { max-width: 600px !important; gap: 14px !important; }
+.ps-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ps-sub { margin: 3px 0 0; font-size: 13px; font-weight: 700; color: var(--muted); }
+.ps-you { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--bg); font-size: 14.5px; } .ps-you .t { flex: 1; }
+.ps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ps-list li { padding: 9px 8px; border-bottom: 1px dotted var(--line); display: flex; flex-direction: column; gap: 6px; border-radius: 10px; }
+.ps-list li.me { background: #FFFDF0; outline: 2px solid var(--line); outline-offset: -2px; }
+.ps-top { display: flex; align-items: center; gap: 10px; }
+.ps-name { flex: 1; display: inline-flex; align-items: center; gap: 4px; font-weight: 800; font-size: 15px; min-width: 0; }
+.ps-you-tag { font: 800 10.5px Nunito, sans-serif; padding: 1px 6px; border-radius: 999px; background: var(--ink); color: #fff; margin-left: 4px; }
+.ps-pts { font: 700 19px Fredoka, sans-serif; min-width: 28px; text-align: right; } .ps-nod { width: 62px; }
+.ps-top .delta { min-width: 48px; text-align: center; }
+.ps-words { display: flex; flex-wrap: wrap; gap: 5px 8px; padding-left: 50px; }
+.past-summary .ps-words .mini .l { width: 15px; height: 18px; font-size: 10.5px; border-radius: 3px; }
+.ps-count { margin: 0; padding-left: 50px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.ps-hl { display: flex; flex-direction: column; gap: 10px; }
+.ps-hl > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ps-hv { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; } .who { font-size: 13px; font-weight: 700; color: var(--muted); margin-left: 4px; }
 .og .btn { flex: none; }
 .og-empty { padding: 26px 16px; text-align: center; border: 2px dashed var(--line); border-radius: 16px; }
 .og-empty p { margin: 0; font-weight: 800; }

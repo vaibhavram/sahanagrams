@@ -71,7 +71,7 @@ test('sign in, pick a username, start a public game; a guest finds it, joins, an
     const again = await g.browserContext().newPage();
     await again.goto(env.base + '/');
     await again.waitForSelector('.open-games, .lobby-code');
-    assert.equal(await again.$('.btn.google'), null);
+    assert.equal(await again.$('.signin'), null); // (the home screen's stats card has its own Sign in with Google)
     await again.close();
 
     // the host removes them; they land on the home screen with a note, and can't rejoin

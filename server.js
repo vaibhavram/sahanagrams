@@ -423,6 +423,12 @@ function gameOver(room) {
       words_played: made.length, longest_word: longestOf(ps.flatMap((p) => p.words)),
     }, seats, botRating);
   } catch (e) { console.error('recording the game failed', e); }
+  // its end screen, as watchers see it, for /game/<gameid> (30 days); uids says who sat where, for "(you)"
+  try {
+    const endedAt = Date.now();
+    const uids = Object.fromEntries(ps.filter((p) => p.userId && !p.bot).map((p) => [p.id, p.userId]));
+    store.archiveGame(g.id, endedAt, { ...snapshot(room, true), gameid: g.id, startedAt: g.startedAt || null, endedAt, uids });
+  } catch (e) { console.error('archiving the game failed', e); }
   gameEvent(room, 'game_end', { userid: g.endHow === 'manual' ? g.endedBy || null : null });
 }
 
@@ -795,6 +801,24 @@ const ACTIONS = {
     return { rooms: list.slice(0, 30) };
   },
 
+  // A past game (Vaibhav, 2026-12-03; anyone with the link): its end screen for 30 days, then what's kept for
+  // good (standings, scores, rating changes, final words). me: the viewer's seat, if they played in it.
+  pastGame(b, ctx) {
+    const id = String(b.gameid || '');
+    if (!/^g[a-z0-9]{6,24}$/.test(id)) fail('We couldn’t find that game.', 404);
+    const uid = uidOf(ctx);
+    const state = store.archivedGame(id);
+    if (state) {
+      const me = uid ? Object.keys(state.uids || {}).find((pid) => state.uids[pid] === uid) || null : null;
+      delete state.uids;
+      return { archived: { ...state, me } };
+    }
+    const summary = store.gameSummary(id);
+    if (!summary) fail('We couldn’t find that game.', 404);
+    for (const sx of summary.seats) { sx.me = !!uid && sx.userid === uid; delete sx.userid; }
+    return { summary };
+  },
+
   // something went wrong in a browser
   clientError(b, ctx) {
     if (!errorLimit(ctx.ip)) return;
@@ -807,7 +831,7 @@ const ACTIONS = {
 // is in one room at a time. Two ways in:
 //  1. Filling: a person's public lobby with nobody else in it for FILL_MS gets 2 bots near the host's
 //     rating, at random times after that (room.fill). Once per room; someone joining stops the rest.
-//  2. House games: when someone's on the home screen and no public lobby is open, 2 to 4 public lobbies of
+//  2. House games: when someone's on the home screen and no house game is waiting, 2 to 4 public lobbies of
 //     2 to 5 bots each appear (ratings spread across HOUSE_RANGE; room.auto, no host). A person joining starts the game
 //     HOUSE_START_MS later, with the first person as host from then on. Unjoined house games go once nobody
 //     has looked at the home screen for HOUSE_GRACE (its list is checked every 4 s).
@@ -824,7 +848,9 @@ function pickBots(target, n, used = acctsInUse()) {
 const acctPlayer = (b) => ({ id: pidGen(), token: token(), name: b.username, words: [], bot: true, acct: true, userId: b.id, skill: b.skill });
 
 function houseGames() {
-  const open = [...rooms.values()].some((r) => r.public && r.phase === 'lobby' && active(r).length < MAX_PLAYERS && (r.auto || online(r, r.hostId)));
+  // there are always house games to join, even beside people's games (Vaibhav, 2026-12-03): a new batch once
+  // none is left waiting (they're all joined, or gone)
+  const open = [...rooms.values()].some((r) => r.auto && r.phase === 'lobby' && active(r).length < MAX_PLAYERS);
   if (open) return;
   const used = acctsInUse();
   const between = ([lo, hi]) => lo + Math.floor(Math.random() * (hi - lo + 1));
@@ -1149,6 +1175,7 @@ const server = http.createServer(async (req, res) => {
     // the page itself, at / and at /ABCD invite links
     if (p === '/') return serveFile(req, res, path.join(PUBLIC_DIR, 'index.html'));
     if (p === '/privacy' || p === '/terms') return serveFile(req, res, path.join(PUBLIC_DIR, p.slice(1) + '.html'));
+    if (/^\/game\/g[a-z0-9]{6,24}\/?$/.test(p)) return serveFile(req, res, path.join(PUBLIC_DIR, 'index.html')); // a past game
     const inv = p.match(/^\/([A-Za-z]{4})\/?$/);
     if (inv) return serveInvite(req, res, inv[1].toUpperCase());
     const file = path.join(PUBLIC_DIR, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));

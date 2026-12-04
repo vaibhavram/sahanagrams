@@ -70,6 +70,17 @@ test('stats card: a pitch when signed out, "No games yet", then the game, which 
     await click(ada, 'Back home');
     await ada.waitForSelector('.stats-card .sc-game');
     assert.equal(new URL(ada.url()).pathname, '/');
+
+    // an invite link: signed in, straight into the lobby; signed out, the join screen with the code filled in
+    const inv = await asBea('create', {});
+    await ada.goto(env.base + '/' + inv.code);
+    await ada.waitForSelector('.lobby-code');
+    await waitText(ada, '.people li', 'Ada');
+    const stranger = await env.person();
+    await stranger.goto(env.base + '/' + inv.code);
+    await stranger.waitForSelector('.btn.google');
+    assert.equal(await stranger.$eval('#code-input', (e) => e.value), inv.code);
+    assert.equal(await stranger.$('.lobby-code'), null);
     assert.deepEqual(env.errors(), []);
   } finally { await env.stop(); fake.stop(); }
 });

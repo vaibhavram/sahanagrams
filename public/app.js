@@ -173,6 +173,17 @@ function App() {
     catch (err) { setHomeErr(err.message); }
   };
 
+  // an invite link (/ABCD) when signed in: straight into that game (its lobby, or watching if it's started or
+  // full), no join screen (Vaibhav, 2026-12-03). Signed out, it's the join screen as before.
+  const linkJoined = useRef(false);
+  useEffect(() => {
+    if (linkJoined.current || code || !user) return;
+    const c = codeFromPath();
+    if (!c || joinCode !== c) return;
+    linkJoined.current = true;
+    join(null, false, c);
+  }, [user, code]);
+
   const act = (action, extra = {}) => api(action, { code, token, ...extra });
   const leave = async () => { try { await act('leave'); } catch {} goHome(); };
 

@@ -780,6 +780,9 @@ const ACTIONS = {
       list.push({
         code: r.code, host: host ? host.name : '', phase: r.phase,
         players: ps.map((p) => p.name), bots: ps.filter((p) => p.bot).length, botNames: ps.filter((p) => p.bot).map((p) => p.name),
+        // each player with their rating (Vaibhav, 2026-12-03): signed-in people and bot accounts have one (null
+        // until a person's first rated game); guests and unnamed bots don't
+        roster: ps.map((p) => ({ name: p.name, bot: !!p.bot, guest: !p.bot && !p.userId, rating: p.userId ? store.ratingOf(p.userId) : null })),
         seats: MAX_PLAYERS, watchers: r.watchers.length, house: !!r.auto,
         open: r.phase === 'lobby' && ps.length < MAX_PLAYERS,
         settings: { bag: r.settings.bag, autoFlip: r.settings.autoFlip },

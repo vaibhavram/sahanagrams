@@ -464,7 +464,15 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .og-title { display: flex; align-items: center; gap: 8px; font: 700 18px Fredoka, sans-serif; }
 .og-sub { font-size: 13px; color: var(--muted); font-weight: 700; margin-top: 2px !important; }
 .og-names { font-size: 14px; margin-top: 4px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.og-names .bot-tag, .people .bot-tag { font-size: 10px; padding: 1px 6px; vertical-align: 1px; }
+.people .bot-tag { font-size: 10px; padding: 1px 6px; vertical-align: 1px; }
+/* Open games roster (Vaibhav, 2026-12-03): two columns of name ... rating, a robot after bots' names */
+.og-roster { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; margin-top: 6px; max-width: 340px; }
+.og-p { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; padding: 1px 0; border-bottom: 1px dotted var(--line); }
+.og-pn { display: inline-flex; align-items: center; min-width: 0; font-weight: 700; }
+.og-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.og-pr { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
+.og-pr.none { font-weight: 600; font-style: italic; font-size: 12px; }
+.bot-ico { flex: none; color: #B9A46A; margin-left: 3px; }
 .og .btn { flex: none; }
 .og-empty { padding: 26px 16px; text-align: center; border: 2px dashed var(--line); border-radius: 16px; }
 .og-empty p { margin: 0; font-weight: 800; }

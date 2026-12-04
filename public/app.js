@@ -330,7 +330,10 @@ function OpenGames({ signedIn, canSignIn, onSignIn, onPick }) {
         <div class="og-main">
           <p class="og-title"><span class="og-code" aria-label=${'Game ' + r.code}>${tilesOf(r.code)}</span><span class=${'tag' + (r.open ? '' : ' dim')}>${r.phase === 'lobby' ? (r.open ? 'Waiting' : 'Full') : 'Playing'}</span></p>
           <p class="og-sub">${r.players.length}/${r.seats} players${r.watchers ? ' · ' + r.watchers + ' watching' : ''} · ${brief(r)}</p>
-          <p class="og-names">${r.players.map((n, i) => html`${i ? ', ' : ''}${n}${(r.botNames || []).includes(n) && html` <span class="tag dim bot-tag">Bot</span>`}`)}</p>
+          <div class="og-roster">${(r.roster || []).map((p) => html`<div class="og-p">
+            <span class="og-pn"><span class="og-name">${p.name}</span>${p.bot && BOT_ICON}</span>
+            <span class=${'og-pr' + (p.rating == null ? ' none' : '')}>${p.rating != null ? p.rating : p.guest ? 'guest' : p.bot ? '' : 'new'}</span>
+          </div>`)}</div>
         </div>
         <div class="og-actions">
           <button type="button" class="btn sm primary" onClick=${() => onPick(r.code, false)}>Join</button>
@@ -483,6 +486,8 @@ function Lobby({ room, onLeave, onEdit, act }) {
 }
 
 // ───────────────────────── game
+// a small robot after a bot's name (Open games); its title says "Bot" for screen readers and on hover
+const BOT_ICON = html`<svg class="bot-ico" viewBox="0 0 16 16" width="13" height="13" role="img" aria-label="Bot"><title>Bot</title><rect x="2.5" y="5" width="11" height="8.5" rx="2.5" fill="currentColor" /><rect x="7.25" y="1.5" width="1.5" height="3.5" fill="currentColor" /><circle cx="8" cy="1.7" r="1.3" fill="currentColor" /><circle cx="6" cy="9.2" r="1.3" fill="#FFFDF5" /><circle cx="10" cy="9.2" r="1.3" fill="#FFFDF5" /></svg>`;
 const tilesOf = (text) => html`<span class="mini">${text.split('').map((ch) => html`<span class="l">${ch}</span>`)}</span>`;
 
 // End of game: the leaderboard, the longest word on the table, and the steal that moved the scores most.

@@ -50,7 +50,12 @@ test('sign in, pick a username, start a public game; a guest finds it, joins, an
     // a person's game comes first; the house games (bots waiting, made while the host was on the home screen) after it, tagged
     assert.equal(await g.$eval('.og .og-code', (e) => e.getAttribute('aria-label')), 'Game ' + code);
     assert.deepEqual(await g.$eval('.og', (e) => [...e.querySelectorAll('.og-actions button')].map((b) => b.textContent.trim())), ['Join', 'Spectate']);
-    assert.ok((await g.$$('.og-names .bot-tag')).length >= 2, 'house games’ bots are tagged');
+    assert.ok((await g.$$('.og-roster .bot-ico')).length >= 2, 'house games’ bots are marked');
+    // each player with their rating: the host is new (no rated games yet), bots have one
+    const roster = await g.$eval('.og .og-roster', (e) => [...e.querySelectorAll('.og-p')].map((p) => [p.querySelector('.og-name').textContent, p.querySelector('.og-pr').textContent]));
+    assert.equal(roster.length, 1);
+    assert.equal(roster[0][1], 'new');
+    assert.ok(await g.evaluate(() => [...document.querySelectorAll('.og-p')].some((p) => p.querySelector('.bot-ico') && /^\d+$/.test(p.querySelector('.og-pr').textContent.trim()))));
     await shot(g, 'guest-home');
     // guests can't make public games
     await g.type('#name-input', 'Sahana');

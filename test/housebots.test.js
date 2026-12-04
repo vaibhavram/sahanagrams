@@ -51,6 +51,8 @@ test('house games: 3 bot lobbies when nothing’s open, gone once nobody’s loo
     // 2 to 4 games of 2 to 5 bots, at random
     assert.ok(list.length >= 2 && list.length <= 4, JSON.stringify(list));
     assert.ok(list.every((r) => r.house && r.open && r.phase === 'lobby' && r.players.length >= 2 && r.players.length <= 5 && r.botNames.length === r.players.length));
+    // the roster carries each bot's rating
+    assert.ok(list.every((r) => r.roster.length === r.players.length && r.roster.every((p) => p.bot && !p.guest && Number.isInteger(p.rating))));
     const names = list.flatMap((r) => r.players);
     assert.equal(new Set(names).size, names.length); // a bot is in one game at a time
     // spread from about 800 to about 1600: the weakest game's bots near the bottom, the strongest's near the top

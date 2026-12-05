@@ -195,7 +195,22 @@ const wordInGame = (room, wid) => room.players.some((p) => p.words.some((w) => w
 const reactLimit = limiter(20, 10e3); // per person: plenty for real use, not for spamming everyone's screen
 // in-game chat (Vaibhav, 2026-12-05): messages from players and watchers, kept with the game in memory (and rooms.json)
 // only, never in the database or a past game's archive; the last CHAT_KEEP, each up to CHAT_MAX characters
-const CHAT_MAX = 200, CHAT_KEEP = 100, RX_KEEP = 60;
+const CHAT_MAX = 200, CHAT_KEEP = 100, RX_KEEP = 60, TRY_KEEP = 60;
+// A word someone tried that didn't count for a reason nobody can accept away (letters not in the middle, too short…),
+// for the chat (Vaibhav, 2026-12-05): { at, pid, name, word, why }. Those the word list or steal rules turned down go
+// in the play by play instead, where they can be accepted. Offensive words aren't shown.
+function noteTry(g, me, word, msg) {
+  word = String(word || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 20);
+  if (!word || badName(word) || /paused|over|Type a word/.test(msg)) return;
+  const miss = /^The middle is missing (.*) for /.exec(msg);
+  const why = miss ? 'the middle is missing ' + miss[1]
+    : /^Words need at least/.test(msg) ? 'too short'
+    : /^Can’t make/.test(msg) ? 'can’t be made from the middle or the table'
+    : msg.replace(/\.$/, '').replace(/^[A-Z](?=[a-z’ ])/, (c) => c.toLowerCase());
+  g.tries = (g.tries || []).filter((t) => !(t.pid === me.id && t.word === word)); // saying it again moves it down
+  g.tries.push({ at: Date.now(), pid: me.id, name: me.name, word, why });
+  if (g.tries.length > TRY_KEEP) g.tries.splice(0, g.tries.length - TRY_KEEP);
+}
 const chatLimit = limiter(8, 10e3);
 
 function snapshot(room, forWatchers = false) {
@@ -227,6 +242,7 @@ function snapshot(room, forWatchers = false) {
       origins: forWatchers || g.paused || g.over ? g.origins || {} : undefined, // how each word was made (tap a word)
       reacts: g.reacts || {}, // { wid: { clap: [pid, ...], ... } }, every word made this game
       chat: g.chat || [],     // [{ id, at, pid, name, watcher, text }], oldest first
+      tries: g.tries || [],   // words tried that couldn't count (noteTry), for the chat
       rxLog: g.rxLog || [],   // reactions in the order they were added: [{ at, pid, wid, emoji, word }] (the chat shows them)
       endsIn: endsIn(room), // ms until the game ends by itself (counting from the last flip), or null
       // undo/accept: whether that move can be overturned now without touching any move since
@@ -445,7 +461,7 @@ function gameOver(room) {
     const endedAt = Date.now();
     const uids = Object.fromEntries(ps.filter((p) => p.userId && !p.bot).map((p) => [p.id, p.userId]));
     const snap = snapshot(room, true);
-    delete snap.game.chat; delete snap.game.rxLog; // chat stays with the live game only
+    delete snap.game.chat; delete snap.game.rxLog; delete snap.game.tries; // chat stays with the live game only
     store.archiveGame(g.id, endedAt, { ...snap, gameid: g.id, startedAt: g.startedAt || null, endedAt, uids });
   } catch (e) { console.error('archiving the game failed', e); }
   gameEvent(room, 'game_end', { userid: g.endHow === 'manual' ? g.endedBy || null : null });
@@ -676,6 +692,11 @@ const ACTIONS = {
         changed(room);
         fail(e.message + (why === 'form' ? ' If everyone agrees it should count, pause and accept it.' : ' If everyone agrees it’s a word, pause and accept it.'));
       }
+      // not a word AND not makeable: say what's really wrong with it (the letters), as if it were a word
+      let reason = e.message;
+      if (e.notWord) { try { R.resolveClaim(dict, room.settings, room.game, room.players, b.word, selected, { anyWord: true, ignoreForm: true, pid: me.id }); } catch (x) { if (x instanceof R.RuleError) reason = x.message; } }
+      noteTry(room.game, me, b.word, reason);
+      changed(room);
       fail(e.message);
     }
     const out = R.commit(room.game, room.players, me.id, res);

@@ -199,8 +199,8 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 @media (hover: none) and (pointer: coarse) { .keys { display: none; } }
 /* a message (a word turned down, an error) pops up over the face-down tiles, so nothing under the word bar moves (Vaibhav, 2026-12-05) */
 .toast { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 4; width: max-content; max-width: calc(100% - 24px);
-  padding: 10px 16px; border-radius: 14px; font-size: 15px; font-weight: 700; background: #FDE2DD; color: #8F1B1B; border: 2px solid #F2B8AE;
-  box-shadow: 0 6px 16px rgba(42,32,16,.2); cursor: pointer; animation: toast-in .16s ease-out; text-align: center; }
+  padding: 10px 16px; border-radius: 14px; font-size: 15px; font-weight: 700; background: rgba(253,226,221,.72); color: #8F1B1B; border: 2px solid rgba(242,184,174,.8);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); box-shadow: 0 6px 16px rgba(42,32,16,.12); cursor: pointer; animation: toast-in .16s ease-out; text-align: center; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
 @media (max-width: 860px) { .toast { position: fixed; top: 12px; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

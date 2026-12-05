@@ -883,8 +883,8 @@ function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: 
   const g = room.game;
   const s = room.settings;
   const [input, setInput] = useState('');
-  const [msg, setMsg] = useState(null); // a popup over the face-down tiles (Vaibhav, 2026-12-05), gone after a few seconds
-  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), 4500); return () => clearTimeout(t); }, [msg]);
+  const [msg, setMsg] = useState(null); // a popup over the face-down tiles (Vaibhav, 2026-12-05), gone after 3 s
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), 3000); return () => clearTimeout(t); }, [msg]);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState(null); // id of the word whose history is open (while paused or at the end)
   const inputRef = useRef(null);
@@ -1224,6 +1224,7 @@ function ChatFeed({ room, act, nameOf, wordBar, readOnly = false, onErr, fix, re
   const items = [
     ...g.log.filter((e) => e.t === 'claim' || e.t === 'rejected' || e.t === 'end').map((e) => ({ k: 'move', at: e.at || 0, id: e.id, e })),
     ...(g.rxLog || []).map((r, i) => ({ k: 'rx', at: r.at, id: 'x' + i + r.at, r })),
+    ...(g.tries || []).map((t) => ({ k: 'try', at: t.at, id: 't' + t.pid + t.word, t })),
     ...(g.chat || []).map((m) => ({ k: 'msg', at: m.at, id: m.id, m })),
   ].sort((a, b) => a.at - b.at).slice(-CHAT_SHOWN);
   useLayoutEffect(() => { const el = listRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; });
@@ -1248,6 +1249,7 @@ function ChatFeed({ room, act, nameOf, wordBar, readOnly = false, onErr, fix, re
             ${fix && x.e.accept && html`<button type="button" class="undo accept" onClick=${() => fix.accept(x.e)}>Accept</button>`}
             ${x.e.t === 'claim' && x.e.wid && !x.e.undone && html`<${ReactBar} rx=${reacts[x.e.wid]} me=${room.me} nameOf=${nameOf} word=${x.e.word} onReact=${(k) => react && react(x.e.wid, k)} readOnly=${readOnly} />`}
           </li>`
+        : x.k === 'try' ? html`<li key=${x.id} class="sys rejected"><span class="dot"></span><span class="txt">${x.t.pid === room.me ? 'You' : x.t.name} tried <b>${x.t.word}</b>: ${x.t.why}</span></li>`
         : x.k === 'rx' ? html`<li key=${x.id} class="crx">${nameOf(x.r.pid)} reacted ${emoji[x.r.emoji]}${x.r.word && html` to <b>${x.r.word}</b>`}</li>`
         : html`<li key=${x.id} class=${'cm' + (x.m.pid === room.me ? ' me' : '')}>
             ${x.m.pid !== room.me && html`<span class="who">${x.m.name}${x.m.watcher && html`<span class="eye"> · watching</span>`}</span>`}

@@ -39,7 +39,7 @@ test('chat: moves, reactions and messages at a fixed height, typing that never t
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'word-input');
 
-    // a word turned down: a popup over the face-down tiles, nothing under the word bar, gone after a few seconds
+    // a word turned down: a popup over the face-down tiles, nothing under the word bar, gone after 3 seconds
     const barTop = await page.$eval('.bar', (e) => e.getBoundingClientRect().top);
     await page.keyboard.type('qzx');
     await page.keyboard.press('Enter');
@@ -47,7 +47,13 @@ test('chat: moves, reactions and messages at a fixed height, typing that never t
     const t = await page.$eval('.toast', (e) => { const r = e.getBoundingClientRect(), b = document.querySelector('.bag').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, bagTop: b.top }; });
     assert.ok(t.bottom < barTop && t.top <= t.bagTop + 20, 'over the tiles ' + JSON.stringify(t));
     assert.equal(await page.$eval('.bar', (e) => e.getBoundingClientRect().top), barTop, 'the word bar stays put');
-    await page.waitForFunction(() => !document.querySelector('.toast'), { timeout: 7000 });
+    const shown = Date.now();
+    // the attempt is in the chat too, for everyone, whatever was wrong with it
+    await page.waitForFunction(() => [...document.querySelectorAll('.log .feed li.sys')].some((l) => /^You tried QZX: /.test(l.textContent.trim())));
+    // gone after 3 seconds; the popup is see-through
+    assert.ok(await page.$eval('.toast', (e) => { const m = /rgba\(.*,\s*([\d.]+)\)/.exec(getComputedStyle(e).backgroundColor); return m && +m[1] < 0.9; }), 'see-through');
+    await page.waitForFunction(() => !document.querySelector('.toast'), { timeout: 5000 });
+    assert.ok(Date.now() - shown < 3600, 'gone after about 3 s');
 
     // a move and a reaction show up in the feed, below the messages; a word made gets no message
     const m = findMove(await env.state(code, tokens.Kim), { poolOnly: true });

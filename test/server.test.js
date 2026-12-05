@@ -162,7 +162,7 @@ test('invite links serve the page', async () => {
   assert.equal((await fetch(BASE + '/../server.js')).status, 404);
 });
 
-test('chat: players and watchers send messages, reactions are listed in order, moves carry their time, and none of it is archived', async () => {
+test('chat: players and watchers send messages, reactions and tried words are listed in order, moves carry their time, and none of it is archived', async () => {
   const a = await post('create', { name: 'Vee', settings: { bag: 'half', autoFlip: 0 } });
   const b = await post('join', { name: 'Kit', code: a.code });
   assert.equal((await post('chat', { code: a.code, token: a.token, text: 'hi' })).status, 400, 'not before the game');
@@ -196,6 +196,16 @@ test('chat: players and watchers send messages, reactions are listed in order, m
   assert.deepEqual(s.game.rxLog.map((r) => [r.emoji, r.word]), [['clap', m.word], ['wow', m.word]]);
   await post('react', { code: a.code, token: b.token, wid: claim.wid, emoji: 'clap' }); // taken back
   assert.deepEqual((await state(a.code, a.token)).game.rxLog.map((r) => r.emoji), ['wow']);
+  // a word that couldn't count for any reason goes in the chat's tries (letters missing, too short); said again, it
+  // moves down rather than repeating; offensive ones aren't listed
+  assert.equal((await post('claim', { code: a.code, token: b.token, word: 'qzqzx' })).status, 400);
+  assert.equal((await post('claim', { code: a.code, token: b.token, word: 'ox' })).status, 400);
+  assert.equal((await post('claim', { code: a.code, token: b.token, word: 'qzqzx' })).status, 400);
+  assert.equal((await post('claim', { code: a.code, token: b.token, word: 'fuck' })).status, 400);
+  s = await state(a.code, w.token);
+  assert.deepEqual(s.game.tries.map((t) => [t.name, t.word]), [['Kit', 'OX'], ['Kit', 'QZQZX']]);
+  assert.equal(s.game.tries[0].why, 'too short');
+  assert.match(s.game.tries[1].why, /^the middle is missing (Q, Z|Z, Q)/);
   // the game ends: still chatting on the end screen, but the archived end screen has no chat
   await flipAll(a.code, [a.token, b.token]);
   await post('end', { code: a.code, token: a.token });
@@ -210,6 +220,7 @@ test('chat: players and watchers send messages, reactions are listed in order, m
   assert.ok(arch.game.log.length > 0);
   assert.equal(arch.game.chat, undefined);
   assert.equal(arch.game.rxLog, undefined);
+  assert.equal(arch.game.tries, undefined);
 });
 
 test('watchers see the game but can’t play, and the host can restart', async () => {

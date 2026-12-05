@@ -43,7 +43,7 @@ test('pause keeps the tiles still; a turned-down word can be accepted, then undo
     await guest.focus('#word-input');
     await guest.keyboard.type(nonWord);
     await guest.keyboard.press('Enter');
-    await waitText(guest, '.msg', /pause and accept it/);
+    await waitText(guest, '.toast', /pause and accept it/); // a popup over the face-down tiles
     await waitText(host, '.log li.rejected', new RegExp('Sahana tried ' + nonWord + ': not in the word list'));
     assert.equal(await host.$('.log .accept'), null); // only while paused
 
@@ -51,7 +51,7 @@ test('pause keeps the tiles still; a turned-down word can be accepted, then undo
     await click(host, 'Accept');
     await waitText(guest, '.player .word', nonWord.split('').join(''));
     await waitText(host, '.log li', /accepted by Vaibhav/);
-    assert.match((await text(host, '.log li'))[0], new RegExp('Sahana grabbed ' + nonWord));
+    assert.match((await text(host, '.log .feed li.sys')).at(-1), new RegExp('Sahana grabbed ' + nonWord));
 
     await click(host, 'Undo');
     await waitText(host, '.log li.undone', /undone by Vaibhav/);
@@ -65,7 +65,7 @@ test('pause keeps the tiles still; a turned-down word can be accepted, then undo
     await guest.$eval('#word-input', (i) => i.select()); // replace what's still in the word bar
     await guest.keyboard.type(nonWord);
     await guest.keyboard.press('Enter');
-    await waitText(guest, '.msg', /was undone earlier in this game/);
+    await waitText(guest, '.toast', /was undone earlier in this game/);
     await waitText(host, '.log li.rejected', new RegExp('Sahana tried ' + nonWord + ': undone earlier in this game'));
     assert.deepEqual(env.errors(), []);
   } finally { await env.stop(); }

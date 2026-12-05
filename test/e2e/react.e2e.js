@@ -31,22 +31,22 @@ test('reacting to a word: the + on hover, a burst for everyone, reactions on the
     assert.deepEqual(await me.$$eval('.react-pick button', (b) => b.map((x) => x.getAttribute('aria-label'))), ['Applause', 'Wow', 'Love', 'Angry']);
     await me.click('.react-pick [aria-label=Applause]');
     await me.waitForFunction(() => !document.querySelector('.react-pick'));
-    // nothing under the word on the table; the play-by-play line has it; the others see it float up
-    await waitText(me, '.log li:first-child .rx', /👏1/);
+    // nothing under the word on the table; the chat's line for the move has it; the others see it float up
+    await waitText(me, '.log li.sys[data-lwid] .rx', /👏1/);
     assert.equal(await me.$('.players .react-pill'), null);
-    assert.deepEqual(await pills(me, '.log li:first-child'), ['👏1*']);
-    await waitText(her, '.log li:first-child .rx', /👏1/);
+    assert.deepEqual(await pills(me, '.log li.sys[data-lwid]'), ['👏1*']);
+    await waitText(her, '.log li.sys[data-lwid] .rx', /👏1/);
     await her.waitForFunction(() => window.__bursts > 0, { timeout: 3000 });
-    // on the play by play: tap someone's to add yours, yours to take it back; the + adds another kind
-    await her.click('.log li:first-child .react-pill');
-    await waitText(me, '.log li:first-child .rx', /👏2/);
-    await me.click('.log li:first-child .react-pill');
-    await waitText(me, '.log li:first-child .rx', /👏1/);
-    assert.equal(await me.$eval('.log li:first-child .react-pill', (e) => e.title), 'Sahana');
-    await me.hover('.log li:first-child');
-    await me.click('.log li:first-child .react-more');
-    await me.click('.log li:first-child .rx-pick[aria-label=Love]');
-    await waitText(her, '.log li:first-child .rx', /❤️1/);
+    // on the chat line: tap someone's to add yours, yours to take it back; the + adds another kind
+    await her.click('.log li.sys[data-lwid] .react-pill');
+    await waitText(me, '.log li.sys[data-lwid] .rx', /👏2/);
+    await me.click('.log li.sys[data-lwid] .react-pill');
+    await waitText(me, '.log li.sys[data-lwid] .rx', /👏1/);
+    assert.equal(await me.$eval('.log li.sys[data-lwid] .react-pill', (e) => e.title), 'Sahana');
+    await me.hover('.log li.sys[data-lwid]');
+    await me.click('.log li.sys[data-lwid] .react-more');
+    await me.click('.log li.sys[data-lwid] .rx-pick[aria-label=Love]');
+    await waitText(her, '.log li.sys[data-lwid] .rx', /❤️1/);
     // the word's history, while paused: the step has the same reactions, and can take more
     await me.click('[aria-label=Pause]');
     await me.waitForSelector('.word.can-history');

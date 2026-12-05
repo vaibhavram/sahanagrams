@@ -61,7 +61,7 @@ test('create, join from the link, flip and claim through the UI', async () => {
     await other.focus('#word-input');
     await other.keyboard.press('Enter');
     await sleep(400);
-    assert.equal(await other.$('.msg'), null);
+    assert.equal(await other.$('.toast'), null);
     assert.equal((await other.$$('.pool [data-tid]')).length, 0);
 
     // flip with Enter, whoever's turn it is, until a word can be made from the middle
@@ -82,11 +82,12 @@ test('create, join from the link, flip and claim through the UI', async () => {
     await guest.focus('#word-input');
     await guest.keyboard.type(move.word.toLowerCase());
     await guest.keyboard.press('Enter');
-    await waitText(guest, '.msg.ok', new RegExp(move.word + '! \\+'));
+    await waitText(guest, '.word.latest', move.word.split('').join(''));
+    assert.equal(await guest.$('.toast'), null); // no message for a word made (Vaibhav, 2026-12-05)
     // both screens show it, highlighted as the latest word
     for (const p of [host, guest]) {
       await waitText(p, '.word.latest', move.word.split('').join(''));
-      assert.match((await text(p, '.log li'))[0], new RegExp('grabbed ' + move.word));
+      await waitText(p, '.log .feed li.sys', new RegExp('grabbed ' + move.word)); // in the chat
     }
     assert.match((await text(guest, '.turn'))[0], /Your turn/); // the claimer flips next
     await sleep(800); // let the claim animation finish

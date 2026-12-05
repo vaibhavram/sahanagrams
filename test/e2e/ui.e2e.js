@@ -31,7 +31,7 @@ test('a crowded middle: tiles shrink and spread out so every letter can be read'
     await page.waitForFunction(() => document.querySelectorAll('.pool [data-tid]').length === 70);
     await sleep(300);
     c = await crowding(page);
-    assert.ok(c.w >= 30 && c.w < 48, 'smaller tiles: ' + JSON.stringify(c));
+    assert.ok(c.w >= 26 && c.w < 48, 'smaller tiles: ' + JSON.stringify(c));
     assert.ok(c.bad <= 5, 'hardly any covered letters (spots are random; a few of ~2,400 pairs can touch): ' + JSON.stringify(c));
     assert.deepEqual(env.errors(), []);
   } finally { await env.stop(); }
@@ -82,7 +82,7 @@ async function sixPlayers(env) {
   return { code, tokens };
 }
 
-test('game screen fits: the header on one row at 1024, End it never under the word bar, word tiles as big as fit, the play by play fades', async () => {
+test('game screen fits: the header on one row at 1024, End it never under the word bar, word tiles as big as fit, the chat keeps its height', async () => {
   const env = await setup();
   try {
     const { code, tokens } = await sixPlayers(env);
@@ -95,7 +95,7 @@ test('game screen fits: the header on one row at 1024, End it never under the wo
       const btns = [...document.querySelectorAll('header .head-right .btn')].map((b) => b.getBoundingClientRect().top);
       const p = document.querySelector('.players');
       return { endBottom: r('.turn-row .btn.ghost').bottom, barTop: r('.bar').top, headRows: new Set(btns.map(Math.round)).size,
-        lw: parseFloat(getComputedStyle(p).getPropertyValue('--lw')), fits: p.scrollHeight <= p.clientHeight + 1, logMore: document.querySelector('.log ol').classList.contains('more') };
+        lw: parseFloat(getComputedStyle(p).getPropertyValue('--lw')), fits: p.scrollHeight <= p.clientHeight + 1, chatH: document.querySelector('.log').getBoundingClientRect().height };
     });
     for (const [w, h] of [[1024, 720], [1024, 768], [1280, 720], [1440, 790], [1280, 640], [1440, 680]]) {
       await page.setViewport({ width: w, height: h }); await sleep(300);
@@ -109,12 +109,8 @@ test('game screen fits: the header on one row at 1024, End it never under the wo
         const set = (x) => { p.style.setProperty('--lw', x + 'px'); p.classList.toggle('big', x > 30); p.classList.toggle('tight', x < 27); p.classList.toggle('slim', x < 23); }; // as fitWords does
         set(lw + 1); const over = p.scrollHeight > p.clientHeight + 1; set(lw); return over;
       }, l.lw), `${w}×${h}: ${l.lw} is the biggest that fits`);
-      assert.ok(l.logMore, `${w}×${h}: the play by play fades at the bottom`);
+      assert.ok(l.chatH >= 120, `${w}×${h}: the chat keeps its height ` + JSON.stringify(l));
     }
-    // scrolled to the end, no fade
-    await page.evaluate(() => { const ol = document.querySelector('.log ol'); ol.scrollTop = ol.scrollHeight; });
-    await sleep(150);
-    assert.equal(await page.evaluate(() => document.querySelector('.log ol').classList.contains('more')), false);
     assert.deepEqual(env.errors(), []);
   } finally { await env.stop(); }
 });

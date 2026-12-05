@@ -153,7 +153,8 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
 .over b { font: 700 22px Fredoka, sans-serif; }
 .over span { font-size: 15px; }
 .tiles { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.bag { position: relative; width: 100%; max-width: 560px; height: 120px; flex: 0 1 120px; min-height: 44px; } /* gives way first on a short window, so the turn line and "End it" never slide under the word bar */
+.bag { position: relative; width: 100%; max-width: 560px; height: 120px; flex: 0 1 120px; min-height: 44px; }
+.tiles.crowded .bag { height: 56px; flex-basis: 56px; } /* gives way first on a short window, so the turn line and "End it" never slide under the word bar */
 .bag div {
   position: absolute; width: 20px; height: 22px; border-radius: 4px; background: #F1E6C8;
   box-shadow: 0 0 0 1px var(--tile-edge), 0 2px 0 #CDBD93, 0 3px 5px rgba(42,32,16,.25);
@@ -196,8 +197,13 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
   box-shadow: 0 0 0 1px var(--tile-edge), 0 2px 0 var(--tile-edge);
 }
 @media (hover: none) and (pointer: coarse) { .keys { display: none; } }
-.msg { margin: 0; padding: 8px 14px; border-radius: 12px; font-size: 15px; font-weight: 600; background: #FDE2DD; color: #8F1B1B; }
-.msg.ok { background: #E3F3DF; color: #1E5E34; }
+/* a message (a word turned down, an error) pops up over the face-down tiles, so nothing under the word bar moves (Vaibhav, 2026-12-05) */
+.toast { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 4; width: max-content; max-width: calc(100% - 24px);
+  padding: 10px 16px; border-radius: 14px; font-size: 15px; font-weight: 700; background: #FDE2DD; color: #8F1B1B; border: 2px solid #F2B8AE;
+  box-shadow: 0 6px 16px rgba(42,32,16,.2); cursor: pointer; animation: toast-in .16s ease-out; text-align: center; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
+@media (max-width: 860px) { .toast { position: fixed; top: 12px; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
 .players { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 6px 6px 2px; }
 .player { flex: none; background: #fff; border: 2px solid var(--line); border-radius: 16px; padding: 9px 14px 10px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 4px 0 var(--line); }
@@ -276,7 +282,7 @@ legend .ex, .label .ex { font-weight: 400; color: var(--muted); font-size: 14px;
   border-radius: 5px; box-shadow: 0 3px 0 var(--tile-edge), 0 5px 6px rgba(42,32,16,.15); font: 700 17px Fredoka, sans-serif; color: #1A1A1A;
 }
 
-.log { flex: 0 1 auto; max-height: 26%; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 0 2px; }
+.log { flex: 0 1 26%; min-height: 120px; display: flex; flex-direction: column; gap: 6px; padding: 0 2px; }
 .log h2 { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .log ol { margin: 0; padding: 0 6px 0 0; list-style: none; display: flex; flex-direction: column; gap: 5px; overflow-y: auto; min-height: 0; }
 .log li { font-size: 13px; line-height: 1.35; padding: 6px 10px; border-radius: 10px; background: #fff; flex: none; }
@@ -642,17 +648,17 @@ a.logo { text-decoration: none; color: inherit; }
 .players:has(> .removable) { padding-top: 9px; padding-right: 9px; } /* room for the badge in the scrolling column */
 
 /* the play by play's box: Play by play | Chat tabs (Vaibhav, 2026-12-05) */
-.log-tabs { display: inline-flex; align-self: flex-start; flex: none; background: var(--soft); border: 2px solid var(--line); border-radius: 999px; padding: 2px; }
-.log-tabs button { border: 0; background: none; font: 800 12px Nunito, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 4px 12px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 26px; }
-.log-tabs button.on { background: var(--ink); color: #fff; }
-.log-tabs button:not(.on):hover { color: var(--ink); }
-.log-tabs .unread { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #E5484D; color: #fff; font-size: 11px; letter-spacing: 0; display: inline-grid; place-items: center; }
 .log .feed { margin: 0; padding: 0 6px 0 0; list-style: none; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; flex: 1 1 auto; scrollbar-width: thin; scrollbar-color: var(--field) transparent; }
 .log .feed li, .log .feed li:first-child { font-size: 13px; line-height: 1.35; flex: none; background: none; padding: 0; border-radius: 0; display: block; font-weight: 400; }
-.log .feed .sys { display: flex; gap: 6px; align-items: baseline; color: var(--muted); font-size: 12px; padding: 1px 4px; }
+.log .feed .sys { display: flex; gap: 6px; align-items: baseline; min-height: 22px; color: var(--muted); font-size: 12px; padding: 1px 4px; }
 .log .feed .sys b { color: var(--ink); font-weight: 800; }
-.log .feed .sys.undone span:last-child { text-decoration: line-through; }
+.log .feed .sys.rejected { border: 0; }
 .log .feed .sys.empty { padding: 6px 4px; }
+.log .feed .sys .txt { flex: 1 1 auto; min-width: 0; }
+.log .feed .sys .note { flex: none; font-size: 11px; }
+.log .feed .sys.rejected .txt { font-style: italic; }
+.log .feed .sys .undo { min-height: 24px; padding: 0 10px; font-size: 12px; border-width: 1.5px; flex: none; align-self: center; }
+.log .feed .sys .rx { flex: none; align-self: center; }
 .log .feed .sys .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--field); flex: none; transform: translateY(-2px); }
 .log .feed .crx { color: var(--muted); font-size: 12px; padding: 0 4px 0 15px; }
 .log .feed .crx b { color: var(--ink); font-weight: 800; }
@@ -668,6 +674,4 @@ a.logo { text-decoration: none; color: inherit; }
 .chat-in .chat-box:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .chat-in .btn.send { min-height: 36px; height: 36px; padding: 0 16px; font-size: 14px; }
 .chat-err { margin: 0; font-size: 12px; }
-/* the chat keeps the play by play's full height from the first move, instead of growing a line at a time */
-.log:has(.feed) { flex: 0 1 26%; }
-@media (max-width: 859px) { .log:has(.feed) { flex: none; } .log .feed { max-height: 260px; min-height: 180px; } }
+@media (max-width: 859px) { .log .feed { height: 260px; flex: none; } }

@@ -640,3 +640,32 @@ a.logo { text-decoration: none; color: inherit; }
 .corner-x:hover { background: #E5484D; }
 @media (hover: none) { .corner-x { opacity: .8; } }
 .players:has(> .removable) { padding-top: 9px; padding-right: 9px; } /* room for the badge in the scrolling column */
+
+/* the play by play's box: Play by play | Chat tabs (Vaibhav, 2026-12-05) */
+.log-tabs { display: inline-flex; align-self: flex-start; flex: none; background: var(--soft); border: 2px solid var(--line); border-radius: 999px; padding: 2px; }
+.log-tabs button { border: 0; background: none; font: 800 12px Nunito, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 4px 12px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 26px; }
+.log-tabs button.on { background: var(--ink); color: #fff; }
+.log-tabs button:not(.on):hover { color: var(--ink); }
+.log-tabs .unread { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #E5484D; color: #fff; font-size: 11px; letter-spacing: 0; display: inline-grid; place-items: center; }
+.log .feed { margin: 0; padding: 0 6px 0 0; list-style: none; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; flex: 1 1 auto; scrollbar-width: thin; scrollbar-color: var(--field) transparent; }
+.log .feed li, .log .feed li:first-child { font-size: 13px; line-height: 1.35; flex: none; background: none; padding: 0; border-radius: 0; display: block; font-weight: 400; }
+.log .feed .sys { display: flex; gap: 6px; align-items: baseline; color: var(--muted); font-size: 12px; padding: 1px 4px; }
+.log .feed .sys b { color: var(--ink); font-weight: 800; }
+.log .feed .sys.undone span:last-child { text-decoration: line-through; }
+.log .feed .sys.empty { padding: 6px 4px; }
+.log .feed .sys .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--field); flex: none; transform: translateY(-2px); }
+.log .feed .crx { color: var(--muted); font-size: 12px; padding: 0 4px 0 15px; }
+.log .feed .crx b { color: var(--ink); font-weight: 800; }
+.log .feed .cm { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.log .feed .cm .who { font-size: 11px; font-weight: 800; color: var(--muted); padding-left: 10px; }
+.log .feed .cm .eye { font-weight: 700; }
+.log .feed .cm .bub { background: #fff; border: 1.5px solid var(--line); padding: 5px 11px; border-radius: 14px 14px 14px 4px; font-weight: 600; max-width: 88%; overflow-wrap: anywhere; }
+.log .feed .cm.me { align-items: flex-end; }
+.log .feed .cm.me .bub { background: var(--accent); border-color: var(--accent); border-radius: 14px 14px 4px 14px; }
+.chat-in { display: flex; gap: 6px; flex: none; }
+.chat-in .chat-box { flex: 1; min-width: 0; height: 36px; border-radius: 999px; border: 2px solid var(--line); background: #fff; padding: 0 14px; font: 600 14px Nunito, sans-serif; color: var(--ink); }
+.chat-in .chat-box::placeholder { color: #A89B78; }
+.chat-in .chat-box:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.chat-in .btn.send { min-height: 36px; height: 36px; padding: 0 16px; font-size: 14px; }
+.chat-err { margin: 0; font-size: 12px; }
+@media (max-width: 859px) { .log .feed { max-height: 260px; } }

@@ -1035,6 +1035,15 @@ function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: 
   // late in a big game the words may not fit: shrink the tiles a step or two until they do
   const playersRef = useRef(null);
   const logRef = useMoreBelow(); // the play by play fades out at the bottom while there's more below
+  // the box under the word bar shows the play by play or the chat (Vaibhav, 2026-12-05, option A of the mockups),
+  // remembered in this browser. Messages only show on the Chat tab; on the other, a count of new ones from others.
+  const [tab, setTab] = useState(() => (localStorage.getItem('sg:logtab') === 'chat' ? 'chat' : 'pbp'));
+  const chat = g.chat || [];
+  const lastAt = chat.length ? chat[chat.length - 1].at : 0;
+  const seenAt = useRef(lastAt); // what's already there when the page opens counts as seen
+  if (tab === 'chat') seenAt.current = Math.max(seenAt.current, lastAt);
+  const unread = tab === 'chat' ? 0 : chat.filter((m) => m.at > seenAt.current && m.pid !== room.me).length;
+  const pickTab = (t) => { setTab(t); try { localStorage.setItem('sg:logtab', t); } catch {} };
   useLayoutEffect(() => fitWords(playersRef.current));
   useEffect(() => {
     const on = () => fitWords(playersRef.current);
@@ -1111,15 +1120,18 @@ function Game({ room, act, watching, isHost, readOnly = false }) { // readOnly: 
       </section>`}
 
       <section class="log" aria-labelledby="log-h">
-        <h2 id="log-h">Play by play</h2>
-        <ol ref=${logRef}>${g.log.map((e) => html`<li key=${e.id} data-lwid=${e.wid} class=${e.undone ? 'undone' : e.t === 'rejected' ? 'rejected' : ''}>
+        ${readOnly ? html`<h2 id="log-h">Play by play</h2>` : html`<div class="log-tabs" role="tablist" aria-label="Play by play or chat">
+          <button type="button" role="tab" id="log-h" aria-selected=${tab === 'pbp' ? 'true' : 'false'} class=${tab === 'pbp' ? 'on' : ''} onClick=${() => pickTab('pbp')}>Play by play</button>
+          <button type="button" role="tab" aria-selected=${tab === 'chat' ? 'true' : 'false'} class=${tab === 'chat' ? 'on' : ''} onClick=${() => pickTab('chat')}>Chat${unread > 0 && html`<span class="unread" aria-label=${unread + ' new'}>${unread > 9 ? '9+' : unread}</span>`}</button>
+        </div>`}
+        ${tab === 'chat' && !readOnly ? html`<${ChatFeed} room=${room} act=${act} nameOf=${nameOf} wordBar=${inputRef} />` : html`<ol ref=${logRef}>${g.log.map((e) => html`<li key=${e.id} data-lwid=${e.wid} class=${e.undone ? 'undone' : e.t === 'rejected' ? 'rejected' : ''}>
           <span class="txt">${logText(e, room.me)}</span>
           ${e.undone && html`<span class="note">undone${e.undone.name ? ' by ' + e.undone.name : ''}</span>`}
           ${e.accepted && !e.undone && html`<span class="note">accepted${e.accepted.name ? ' by ' + e.accepted.name : ''}</span>`}
           ${paused && !watching && e.undo && html`<button type="button" class="undo" onClick=${() => undo(e)}>Undo</button>`}
           ${paused && !watching && e.accept && html`<button type="button" class="undo accept" onClick=${() => accept(e)}>Accept</button>`}
           ${e.t === 'claim' && e.wid && html`<${ReactBar} rx=${reacts[e.wid]} me=${room.me} nameOf=${nameOf} word=${e.word} onReact=${(k) => react(e.wid, k)} readOnly=${readOnly} />`}
-        </li>`)}</ol>
+        </li>`)}</ol>`}
       </section>
     </main>
 
@@ -1212,6 +1224,53 @@ function burst(wid, emoji) {
 
 // The reactions anyone can add to a word: [key the server knows, emoji, name for screen readers]
 const REACT_EMOJI = [['clap', '👏', 'Applause'], ['wow', '😮', 'Wow'], ['heart', '❤️', 'Love'], ['angry', '😠', 'Angry']];
+
+// The Chat tab (Vaibhav, 2026-12-05): moves, reactions and messages from players and watchers, oldest first with the
+// newest at the bottom, and a box to send one. Typing here never reaches the word bar (the page only steers keys
+// there when no box has focus); Esc goes back to the word bar.
+const CHAT_SHOWN = 150;
+function ChatFeed({ room, act, nameOf, wordBar }) {
+  const g = room.game;
+  const [text, setText] = useState('');
+  const [err, setErr] = useState('');
+  const [sending, setSending] = useState(false);
+  const listRef = useRef(null);
+  const stick = useRef(true); // following the newest (scrolled to the bottom)
+  const emoji = Object.fromEntries(REACT_EMOJI.map(([k, e]) => [k, e]));
+  const items = [
+    ...g.log.filter((e) => e.t === 'claim' || e.t === 'rejected' || e.t === 'end').map((e) => ({ k: 'move', at: e.at || 0, id: e.id, e })),
+    ...(g.rxLog || []).map((r, i) => ({ k: 'rx', at: r.at, id: 'x' + i + r.at, r })),
+    ...(g.chat || []).map((m) => ({ k: 'msg', at: m.at, id: m.id, m })),
+  ].sort((a, b) => a.at - b.at).slice(-CHAT_SHOWN);
+  useLayoutEffect(() => { const el = listRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; });
+  const onScroll = () => { const el = listRef.current; stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 8; };
+  const send = async (e) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t || sending) return;
+    setSending(true); setErr('');
+    try { await act('chat', { text: t }); setText(''); stick.current = true; }
+    catch (x) { setErr(x.message); }
+    finally { setSending(false); }
+  };
+  const words = (s) => s.split(/\b([A-Z]{2,})\b/).map((p, i) => (i % 2 ? html`<b>${p}</b>` : p)); // the words in bold
+  return html`<ol class="feed" ref=${listRef} onScroll=${onScroll} aria-live="polite">
+      ${items.length === 0 && html`<li class="sys empty">No messages yet. Say hi!</li>`}
+      ${items.map((x) => x.k === 'move' ? html`<li key=${x.id} class=${'sys' + (x.e.undone ? ' undone' : '')}><span class="dot"></span><span>${words(logText(x.e, room.me))}${x.e.undone ? ' (undone)' : ''}</span></li>`
+        : x.k === 'rx' ? html`<li key=${x.id} class="crx">${nameOf(x.r.pid)} reacted ${emoji[x.r.emoji]}${x.r.word && html` to <b>${x.r.word}</b>`}</li>`
+        : html`<li key=${x.id} class=${'cm' + (x.m.pid === room.me ? ' me' : '')}>
+            ${x.m.pid !== room.me && html`<span class="who">${x.m.name}${x.m.watcher && html`<span class="eye"> · watching</span>`}</span>`}
+            <span class="bub">${x.m.text}</span></li>`)}
+    </ol>
+    ${err && html`<p class="err chat-err" role="status">${err}</p>`}
+    <form class="chat-in" onSubmit=${send}>
+      <label for="chat-input" class="sr-only">Message everyone</label>
+      <input id="chat-input" class="chat-box" maxlength="200" autocomplete="off" placeholder="Message everyone…" value=${text}
+        onInput=${(e) => { setText(e.target.value); setErr(''); }}
+        onKeyDown=${(e) => { if (e.key === 'Escape') { e.preventDefault(); e.target.blur(); wordBar.current && !wordBar.current.disabled && wordBar.current.focus(); } }} />
+      <button type="submit" class="btn send" disabled=${!text.trim() || sending}>Send</button>
+    </form>`;
+}
 
 // Picks the biggest word-tile size at which every player's words fit without scrolling.
 // Set on the element directly (Preact leaves it alone, since the className it renders never changes).

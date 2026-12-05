@@ -162,6 +162,56 @@ test('invite links serve the page', async () => {
   assert.equal((await fetch(BASE + '/../server.js')).status, 404);
 });
 
+test('chat: players and watchers send messages, reactions are listed in order, moves carry their time, and none of it is archived', async () => {
+  const a = await post('create', { name: 'Vee', settings: { bag: 'half', autoFlip: 0 } });
+  const b = await post('join', { name: 'Kit', code: a.code });
+  assert.equal((await post('chat', { code: a.code, token: a.token, text: 'hi' })).status, 400, 'not before the game');
+  await post('start', { code: a.code, token: a.token });
+  const w = await post('join', { name: 'Wes', code: a.code, watch: true });
+  // messages: trimmed, spaces squashed, at most 200 characters; empty ones refused; strangers can't
+  assert.equal((await post('chat', { code: a.code, token: a.token, text: '  hello   there  ' })).status, 200);
+  assert.equal((await post('chat', { code: a.code, token: w.token, text: 'go Kit!' })).status, 200);
+  assert.equal((await post('chat', { code: a.code, token: b.token, text: 'x'.repeat(300) })).status, 200);
+  assert.equal((await post('chat', { code: a.code, token: b.token, text: '   ' })).status, 400);
+  assert.equal((await post('chat', { code: a.code, token: 'nope', text: 'hi' })).status, 403);
+  let s = await state(a.code, b.token);
+  assert.deepEqual(s.game.chat.map((m) => [m.name, m.text.length > 40 ? m.text.length : m.text, !!m.watcher]), [['Vee', 'hello there', false], ['Wes', 'go Kit!', true], ['Kit', 200, false]]);
+  assert.ok(s.game.chat.every((m) => m.id && m.at && m.pid));
+  assert.deepEqual((await state(a.code, w.token)).game.chat.length, 3, 'watchers see it too');
+  // too many too fast
+  let limited = false;
+  for (let i = 0; i < 10 && !limited; i++) limited = (await post('chat', { code: a.code, token: b.token, text: 'spam ' + i })).status === 429;
+  assert.ok(limited, 'rate limited');
+  // a move carries its time; a reaction is listed (and taken back off the list)
+  for (let i = 0; i < 12; i++) await flipAll(a.code, [a.token, b.token]).catch(() => {});
+  s = await state(a.code, a.token);
+  const m = (await import('./e2e/browser.js')).findMove(s, { poolOnly: true });
+  await post('claim', { code: a.code, token: a.token, word: m.word });
+  s = await state(a.code, a.token);
+  const claim = s.game.log.find((e) => e.t === 'claim');
+  assert.ok(claim.at > s.game.chat[0].at, 'the move is timed');
+  await post('react', { code: a.code, token: b.token, wid: claim.wid, emoji: 'clap' });
+  await post('react', { code: a.code, token: w.token, wid: claim.wid, emoji: 'wow' });
+  s = await state(a.code, a.token);
+  assert.deepEqual(s.game.rxLog.map((r) => [r.emoji, r.word]), [['clap', m.word], ['wow', m.word]]);
+  await post('react', { code: a.code, token: b.token, wid: claim.wid, emoji: 'clap' }); // taken back
+  assert.deepEqual((await state(a.code, a.token)).game.rxLog.map((r) => r.emoji), ['wow']);
+  // the game ends: still chatting on the end screen, but the archived end screen has no chat
+  await flipAll(a.code, [a.token, b.token]);
+  await post('end', { code: a.code, token: a.token });
+  assert.equal((await state(a.code, a.token)).game.over, true);
+  assert.equal((await post('chat', { code: a.code, token: w.token, text: 'gg' })).status, 200); // (Kit is still rate limited)
+  const { DatabaseSync } = await import('node:sqlite');
+  const zlib = await import('node:zlib');
+  const db = new DatabaseSync(server.dir + '/sahanagrams.db', { readOnly: true });
+  const row = db.prepare('SELECT state FROM game_archive ORDER BY ended_at DESC LIMIT 1').get();
+  db.close();
+  const arch = JSON.parse(zlib.gunzipSync(row.state));
+  assert.ok(arch.game.log.length > 0);
+  assert.equal(arch.game.chat, undefined);
+  assert.equal(arch.game.rxLog, undefined);
+});
+
 test('watchers see the game but can’t play, and the host can restart', async () => {
   const a = await post('create', { name: 'Host', settings: { bag: 'half' } });
   const b = await post('join', { name: 'Player', code: a.code });

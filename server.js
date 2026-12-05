@@ -193,6 +193,10 @@ const REACTS = ['clap', 'wow', 'heart', 'angry'];
 const wordInGame = (room, wid) => room.players.some((p) => p.words.some((w) => w.id === wid))
   || !!(room.game.origins && room.game.origins[wid]) || room.game.log.some((e) => e.wid === wid);
 const reactLimit = limiter(20, 10e3); // per person: plenty for real use, not for spamming everyone's screen
+// in-game chat (Vaibhav, 2026-12-05): messages from players and watchers, kept with the game in memory (and rooms.json)
+// only, never in the database or a past game's archive; the last CHAT_KEEP, each up to CHAT_MAX characters
+const CHAT_MAX = 200, CHAT_KEEP = 100, RX_KEEP = 60;
+const chatLimit = limiter(8, 10e3);
 
 function snapshot(room, forWatchers = false) {
   const g = room.game;
@@ -222,6 +226,8 @@ function snapshot(room, forWatchers = false) {
       missed: g.over ? R.missedWord(g) : null, // only at the end, so it's no hint
       origins: forWatchers || g.paused || g.over ? g.origins || {} : undefined, // how each word was made (tap a word)
       reacts: g.reacts || {}, // { wid: { clap: [pid, ...], ... } }, every word made this game
+      chat: g.chat || [],     // [{ id, at, pid, name, watcher, text }], oldest first
+      rxLog: g.rxLog || [],   // reactions in the order they were added: [{ at, pid, wid, emoji, word }] (the chat shows them)
       endsIn: endsIn(room), // ms until the game ends by itself (counting from the last flip), or null
       // undo/accept: whether that move can be overturned now without touching any move since
       log: g.log.map((x) => {
@@ -438,7 +444,9 @@ function gameOver(room) {
   try {
     const endedAt = Date.now();
     const uids = Object.fromEntries(ps.filter((p) => p.userId && !p.bot).map((p) => [p.id, p.userId]));
-    store.archiveGame(g.id, endedAt, { ...snapshot(room, true), gameid: g.id, startedAt: g.startedAt || null, endedAt, uids });
+    const snap = snapshot(room, true);
+    delete snap.game.chat; delete snap.game.rxLog; // chat stays with the live game only
+    store.archiveGame(g.id, endedAt, { ...snap, gameid: g.id, startedAt: g.startedAt || null, endedAt, uids });
   } catch (e) { console.error('archiving the game failed', e); }
   gameEvent(room, 'game_end', { userid: g.endHow === 'manual' ? g.endedBy || null : null });
 }
@@ -736,7 +744,7 @@ const ACTIONS = {
     g.endHow = 'manual';
     g.endedBy = me.userId || null;
     g.endNote = '';
-    g.log.unshift({ id: 'e' + g.nextWord, t: 'end', pid: me.id, name: me.name });
+    g.log.unshift({ id: 'e' + g.nextWord, t: 'end', at: Date.now(), pid: me.id, name: me.name });
     changed(room);
   },
 
@@ -795,12 +803,34 @@ const ACTIONS = {
     const r = ((g.reacts ||= {})[b.wid] ||= {});
     const list = (r[b.emoji] ||= []);
     const on = b.on === undefined ? !list.includes(me.id) : !!b.on;
-    if (on && !list.includes(me.id)) list.push(me.id);
+    const was = list.includes(me.id);
+    if (on && !was) list.push(me.id);
     if (!on) r[b.emoji] = list.filter((id) => id !== me.id);
+    // the chat's line for it: added in order, gone again if taken back
+    if (on && !was) {
+      (g.rxLog ||= []).push({ at: Date.now(), pid: me.id, wid: b.wid, emoji: b.emoji, word: (g.origins && g.origins[b.wid] && g.origins[b.wid].word) || '' });
+      if (g.rxLog.length > RX_KEEP) g.rxLog.splice(0, g.rxLog.length - RX_KEEP);
+    }
+    if (!on && was && g.rxLog) g.rxLog = g.rxLog.filter((x) => !(x.pid === me.id && x.wid === b.wid && x.emoji === b.emoji));
     if (!r[b.emoji].length) delete r[b.emoji];
     if (!Object.keys(r).length) delete g.reacts[b.wid];
     changed(room);
     return { ok: true, on };
+  },
+
+  // a chat message, from anyone playing or watching, during the game or on its end screen
+  chat(b) {
+    const { room, me, watching } = auth(b);
+    needGame(room);
+    const text = String(b.text ?? '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+    if (!text) fail('Type a message first.');
+    if (!chatLimit(room.code + ':' + me.id)) fail('Easy there! Try again in a moment.', 429);
+    const g = room.game;
+    g.nextChat = (g.nextChat || 0) + 1;
+    (g.chat ||= []).push({ id: 'c' + g.nextChat, at: Date.now(), pid: me.id, name: me.name, watcher: watching || undefined, text });
+    if (g.chat.length > CHAT_KEEP) g.chat.splice(0, g.chat.length - CHAT_KEEP);
+    changed(room);
+    return { ok: true };
   },
 
   publicRooms() {

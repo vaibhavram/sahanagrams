@@ -668,4 +668,6 @@ a.logo { text-decoration: none; color: inherit; }
 .chat-in .chat-box:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .chat-in .btn.send { min-height: 36px; height: 36px; padding: 0 16px; font-size: 14px; }
 .chat-err { margin: 0; font-size: 12px; }
-@media (max-width: 859px) { .log .feed { max-height: 260px; } }
+/* the chat keeps the play by play's full height from the first move, instead of growing a line at a time */
+.log:has(.feed) { flex: 0 1 26%; }
+@media (max-width: 859px) { .log:has(.feed) { flex: none; } .log .feed { max-height: 260px; min-height: 180px; } }

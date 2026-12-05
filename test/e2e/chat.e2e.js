@@ -25,6 +25,9 @@ test('chat: a count of new messages on the tab, then moves, reactions and messag
     assert.equal(await page.$eval('.log .feed .cm .who', (e) => e.textContent), 'Kim');
     assert.equal(await page.$eval('.log .feed .cm .bub', (e) => e.textContent), 'good luck!');
     assert.equal(await page.$('.log-tabs .unread'), null);
+    // with one message, the box is still its full height (26% of the column), not a line tall
+    const [logH, leftH] = await page.evaluate(() => [document.querySelector('.log').offsetHeight, document.querySelector('.left').offsetHeight]);
+    assert.ok(logH >= leftH * 0.25, `chat box ${logH}px of ${leftH}px`);
 
     // typing a message: spaces don't pause, letters don't go to the word bar; Enter sends
     await page.click('#chat-input');
